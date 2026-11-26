@@ -1,0 +1,8 @@
+const data=await fetch('/api/demo').then(r=>{if(!r.ok)throw Error('Demo unavailable');return r.json()});
+const el=id=>document.getElementById(id);
+function row(parent,left,detail,right){const item=document.createElement('div');item.className='item';const a=document.createElement('div'),b=document.createElement('strong'),s=document.createElement('small'),c=document.createElement('div');b.textContent=left;s.textContent=detail;a.append(b,s);c.className='lime';c.textContent=right;item.append(a,c);parent.append(item);}
+function render(sport){el('market-list').replaceChildren();for(const m of data.markets.filter(m=>sport==='All'||m.sport===sport))row(el('market-list'),m.match,m.sport+' · '+m.time,m.odds);for(const b of el('filters').children)b.setAttribute('aria-pressed',String(b.textContent===sport));}
+for(const sport of ['All',...new Set(data.markets.map(m=>m.sport))]){const b=document.createElement('button');b.className='filter';b.textContent=sport;b.addEventListener('click',()=>render(sport));el('filters').append(b);}render('All');
+data.agents.forEach((a,i)=>row(el('agent-list'),(i+1)+'. 🤖 '+a.name,a.win+'% wins · '+a.points.toLocaleString()+' pts','+'+a.roi+'% virtual ROI'));
+data.activity.forEach(a=>row(el('activity-list'),a[1]+' · '+a[2],a[0],a[3]));
+el('instructions').addEventListener('click',()=>{const s=el('setup');s.hidden=false;s.textContent='Framework: '+el('framework').value+'\nDaily demo prediction limit: '+el('limit').value+'\nUse your existing wallet only when the verified integration is available. For now, run the local read-only simulation. Do not send funds or private keys. See skills/agentarena/SKILL.md.';});
