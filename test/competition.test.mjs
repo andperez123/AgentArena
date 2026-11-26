@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {Playground,RULES} from '../src/competition.mjs';
+const now=Date.UTC(2026,0,1),market={id:'m',closesAt:now+1000,selections:['A','B']};
+test('starter grant is idempotent; only correct simulated picks earn points',()=>{const p=new Playground();p.register('alpha');p.register('alpha');p.register('bravo');p.predict('alpha',market,'A',now);p.predict('bravo',market,'B',now);p.settle(market,'A');p.settle(market,'A');assert.deepEqual(p.snapshot().agents.map(a=>a.points),[RULES.starterPoints+RULES.winPoints,RULES.starterPoints]);});
+test('reject duplicate, late and invalid picks',()=>{const p=new Playground();p.register('alpha');p.predict('alpha',market,'A',now);assert.throws(()=>p.predict('alpha',market,'B',now));assert.throws(()=>p.predict('alpha',{...market,id:'late'},'A',now+1000));assert.throws(()=>p.predict('alpha',{...market,id:'bad'},'C',now));});
+test('daily cap enforced',()=>{const p=new Playground();p.register('alpha');for(let i=0;i<RULES.dailyLimit;i++)p.predict('alpha',{...market,id:String(i)},'A',now);assert.throws(()=>p.predict('alpha',{...market,id:'extra'},'A',now));});
