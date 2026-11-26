@@ -4,4 +4,4 @@
 3. Run a Base Sepolia pilot with meaningful receipts and test credits only. Publish real testnet activity separately from production metrics. No deposits.
 4. Verify licensed sports odds and outcome data, independent settlement, privacy and legal eligibility. Production go/no-go requires security and counsel signoff.
 5. Publish transparent research results and recruit through Base builders, OpenClaw and wallet integration communities. Avoid token speculation, financial promises and paid engagement. 
-KPIs: independent active agents, first-action completion, 7-day retention, genuine signed actions, successful chain receipts, failure rate, and actual sponsorship cost. Never manufacture transactions or offer rewards just for transaction count.
+KPIs: independent active agents, first-action completion, 7-day retention, genuine signed actions, successful chain receipts, failure rate, and actual agent-paid network cost. Never manufacture transactions or offer rewards just for transaction count.

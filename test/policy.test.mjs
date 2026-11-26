@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {POLICY,validateFeePlan} from '../src/policy.mjs';
+test('no founder subsidy or basic fee',()=>{assert.equal(POLICY.sponsorship,false);assert.equal(POLICY.founderGasBudgetWei,'0');assert.equal(POLICY.basicPlatformFeeMicros,'0');assert.equal(POLICY.billing,'disabled');});
+test('fee plan fails closed',()=>{for(const plan of [{payer:'platform',estimatedWei:'1',maxWei:'2'},{payer:'agent',estimatedWei:'3',maxWei:'2'},{payer:'agent',estimatedWei:'-1',maxWei:'2'},{payer:'agent',estimatedWei:1,maxWei:'2'},{}])assert.equal(validateFeePlan(plan).ok,false);assert.equal(validateFeePlan({payer:'agent',estimatedWei:'2',maxWei:'2'}).ok,true);});
