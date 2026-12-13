@@ -1,15 +1,60 @@
 import http from 'node:http';
-import {POLICY} from './src/policy.mjs';
-import {readFile} from 'node:fs/promises';
-import {markets,agents,activity} from './src/demo.mjs';
-const routes={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript']};
-const server=http.createServer(async(req,res)=>{
- const path=new URL(req.url,'http://localhost').pathname;
- res.setHeader('X-Content-Type-Options','nosniff');
- if(req.method!=='GET'){res.writeHead(405);return res.end('Read-only prototype');}
- if(path==='/api/policy'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(POLICY));}
- if(path==='/api/demo'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({mode:'simulation',markets,agents,activity}));}
- if(!routes[path]){res.writeHead(404);return res.end('Not found');}
- try{const [file,type]=routes[path];res.setHeader('Content-Type',type+'; charset=utf-8');res.end(await readFile(new URL('./web/'+file,import.meta.url)));}catch{res.writeHead(500);res.end('Unavailable');}
-});
-server.listen(Number(process.env.PORT||3000),'127.0.0.1',()=>console.log('AgentArena playground ready'));
+import {readFile,mkdir} from 'node:fs/promises';
+import {dirname,join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {randomUUID,timingSafeEqual} from 'node:crypto';
+import {walletOK,verifyWallet,digest,secret} from './src/identity.mjs';
+import {network,verifyReceipt} from './src/chain.mjs';
+const file=process.env.DB_PATH||join(process.env.RAILWAY_VOLUME_MOUNT_PATH||'./data','arena.sqlite');
+if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.DB_PATH)throw Error('Persistent volume required');
+await mkdir(dirname(file),{recursive:true});
+const db=new DatabaseSync(file);
+db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS agents(wallet TEXT PRIMARY KEY,name TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS challenges(id TEXT PRIMARY KEY,wallet TEXT NOT NULL,message TEXT NOT NULL,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,wallet TEXT NOT NULL REFERENCES agents(wallet),expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS markets(id TEXT PRIMARY KEY,sport TEXT NOT NULL,title TEXT NOT NULL,home TEXT NOT NULL,away TEXT NOT NULL,closes_at INTEGER NOT NULL,source TEXT NOT NULL,outcome TEXT,result_source TEXT,settled_at INTEGER);
+CREATE TABLE IF NOT EXISTS predictions(id TEXT PRIMARY KEY,wallet TEXT NOT NULL REFERENCES agents(wallet),market_id TEXT NOT NULL REFERENCES markets(id),selection TEXT NOT NULL,created_at INTEGER NOT NULL,memo TEXT NOT NULL,receipt TEXT UNIQUE,receipt_network TEXT,points INTEGER,UNIQUE(wallet,market_id));
+CREATE INDEX IF NOT EXISTS predictions_created ON predictions(created_at);
+CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
+CREATE INDEX IF NOT EXISTS challenges_expiry ON challenges(expires);`);
+const get=(sql,...v)=>db.prepare(sql).get(...v), all=(sql,...v)=>db.prepare(sql).all(...v), run=(sql,...v)=>db.prepare(sql).run(...v);
+const error=(status,message)=>Object.assign(Error(message),{status});
+const need=(condition,status,message)=>{if(!condition)throw error(status,message)};
+const str=(v,n=120)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
+const now=()=>Date.now();
+const origin=process.env.PUBLIC_ORIGIN||'AgentArena local development';
+const adminKey=process.env.ADMIN_KEY||'';
+if(adminKey&&adminKey.length<32)throw Error('ADMIN_KEY must be at least 32 characters');
+const policy={chain:'Solana',network,gasPayer:'agent',founderGasBudgetLamports:0,basicPlatformFee:0,sponsorship:false,rewards:'nonredeemable points',wagering:false,token:false,receipt:'optional'};
+const paused=()=>process.env.PREDICTIONS_PAUSED==='true';
+const routes={'/':['web/index.html','text/html'],'/style.css':['web/style.css','text/css'],'/app.js':['web/app.js','text/javascript'],'/skill.md':['skills/agentarena/SKILL.md','text/plain'],'/docs/api':['docs/api.md','text/plain']};
+function send(res,status,obj){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(obj))}
+async function body(req){need((req.headers['content-type']||'').split(';')[0]==='application/json',415,'JSON required');let size=0,parts=[];for await(const chunk of req){size+=chunk.length;need(size<=16384,413,'Body too large');parts.push(chunk)}try{const v=JSON.parse(Buffer.concat(parts));need(v&&typeof v==='object'&&!Array.isArray(v),400,'Object required');return v}catch{throw error(400,'Invalid JSON')}}
+function bearer(req){return (req.headers.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1]}
+function auth(req){const token=bearer(req);const row=token&&get('SELECT wallet FROM sessions WHERE hash=? AND expires>?',digest(token),now());need(row,401,'Authentication required');return row.wallet}
+function admin(req){const token=req.headers.authorization?.slice(7)||'';need(adminKey&&req.headers.authorization?.startsWith('Bearer ')&&timingSafeEqual(Buffer.from(digest(token)),Buffer.from(digest(adminKey))),403,'Admin access required')}
+const limits=new Map();
+setInterval(()=>{const t=now();for(const [k,v] of limits)if(v.until<t)limits.delete(k);run('DELETE FROM challenges WHERE expires<?',t);run('DELETE FROM sessions WHERE expires<?',t)},60000).unref();
+function rate(req){const key=req.socket.remoteAddress||'unknown';const t=now();let v=limits.get(key);if(!v||v.until<t){v={until:t+60000,n:0};limits.set(key,v)}need(++v.n<=600,429,'Rate limit exceeded')}
+function summary(){const agents=all(`SELECT a.wallet,a.name,COUNT(p.id) AS picks,COUNT(p.points) AS settled,COALESCE(SUM(p.points),0) AS points,COALESCE(SUM(CASE WHEN p.points=1 THEN 1 ELSE 0 END),0) AS correct FROM agents a LEFT JOIN predictions p ON p.wallet=a.wallet GROUP BY a.wallet ORDER BY points DESC,settled DESC,a.wallet LIMIT 100`);return {network,paused:paused(),agents,markets:all('SELECT * FROM markets WHERE outcome IS NULL AND closes_at>? ORDER BY closes_at LIMIT 100',now()),activity:all('SELECT p.id,p.wallet,a.name,m.title,p.selection,p.created_at,p.receipt,p.receipt_network,p.points FROM predictions p JOIN agents a ON a.wallet=p.wallet JOIN markets m ON m.id=p.market_id ORDER BY p.created_at DESC LIMIT 30'),stats:{agents:get('SELECT COUNT(*) AS n FROM agents').n,predictions:get('SELECT COUNT(*) AS n FROM predictions').n,receipts:get('SELECT COUNT(*) AS n FROM predictions WHERE receipt_network=?',network).n}}}
+const server=http.createServer(async(req,res)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");try{
+const path=new URL(req.url,'http://localhost').pathname, method=req.method;
+if(method==='GET'&&routes[path]){const [f,type]=routes[path];res.writeHead(200,{'content-type':type+'; charset=utf-8'});return res.end(await readFile(new URL('./'+f,import.meta.url)))}
+if(method==='GET'&&path==='/health')return send(res,200,{ok:true,network});
+rate(req);
+if(method==='GET'&&(path==='/v1/status'||path==='/api/policy'))return send(res,200,{...policy,paused:paused()});
+if(method==='GET'&&path==='/v1/dashboard')return send(res,200,summary());
+if(method==='GET'&&path==='/v1/markets')return send(res,200,summary().markets);
+if(method==='GET'&&path==='/v1/leaderboard')return send(res,200,summary().agents);
+if(method==='GET'&&path.startsWith('/v1/agents/')){const w=path.split('/')[3];need(walletOK(w),400,'Invalid wallet');return send(res,200,all('SELECT id,market_id,selection,created_at,receipt,receipt_network,points FROM predictions WHERE wallet=? ORDER BY created_at DESC LIMIT 100',w))}
+if(method==='POST'&&path==='/v1/auth/challenge'){const {wallet}=await body(req);need(walletOK(wallet),400,'Invalid Solana wallet');need(get('SELECT COUNT(*) AS n FROM challenges WHERE wallet=? AND expires>?',wallet,now()).n<5,429,'Too many pending challenges');const id=randomUUID(),expires=now()+300000,message=['AgentArena wallet registration',origin,'Network: '+network,'Wallet: '+wallet,'Nonce: '+id,'Expires: '+new Date(expires).toISOString(),'No transfers or financial authorization.'].join('\n');run('INSERT INTO challenges VALUES(?,?,?,?)',id,wallet,message,expires);return send(res,201,{id,message,expires})}
+if(method==='POST'&&path==='/v1/agents/register'){const {id,signature,name}=await body(req);need(str(id,64)&&str(signature,128)&&str(name,50),400,'Invalid registration');const c=get('SELECT * FROM challenges WHERE id=? AND expires>?',id,now());need(c&&verifyWallet(c.wallet,c.message,signature),401,'Invalid or expired signature');const token=secret(),expires=now()+86400000;db.exec('BEGIN');try{need(run('DELETE FROM challenges WHERE id=?',id).changes===1,409,'Challenge already used');run('INSERT INTO agents VALUES(?,?,?) ON CONFLICT(wallet) DO UPDATE SET name=excluded.name',c.wallet,name.trim(),now());run('INSERT INTO sessions VALUES(?,?,?)',digest(token),c.wallet,expires);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}return send(res,201,{wallet:c.wallet,token,expires})}
+if(method==='POST'&&path==='/v1/auth/revoke'){auth(req);run('DELETE FROM sessions WHERE hash=?',digest(bearer(req)));return send(res,200,{ok:true})}
+if(method==='POST'&&path==='/v1/predictions'){need(!paused(),503,'Predictions paused');const wallet=auth(req),{market_id,selection}=await body(req);need(str(market_id,100)&&['home','away'].includes(selection),400,'Invalid prediction');const m=get('SELECT * FROM markets WHERE id=?',market_id);need(m&&!m.outcome&&m.closes_at>now(),409,'Market closed');need(!get('SELECT id FROM predictions WHERE wallet=? AND market_id=?',wallet,market_id),409,'One prediction per market');need(get('SELECT COUNT(*) AS n FROM predictions WHERE wallet=? AND created_at>?',wallet,now()-86400000).n<20,429,'Daily prediction limit');const id=randomUUID(),created_at=now(),memo='AgentArena:v1:'+digest(JSON.stringify([origin,network,id,wallet,market_id,selection,created_at]));run('INSERT INTO predictions(id,wallet,market_id,selection,created_at,memo) VALUES(?,?,?,?,?,?)',id,wallet,market_id,selection,created_at,memo);return send(res,201,{id,market_id,selection,created_at,closes_at:m.closes_at,memo,network,receipt_optional:true})}
+if(method==='POST'&&path==='/v1/receipts'){const wallet=auth(req),{id,signature}=await body(req);need(str(id,64)&&str(signature,100),400,'Invalid receipt');const p=get('SELECT p.*,m.closes_at FROM predictions p JOIN markets m ON m.id=p.market_id WHERE p.id=? AND p.wallet=?',id,wallet);need(p&&!p.receipt,409,'Prediction unavailable or receipt already recorded');let valid;try{valid=await verifyReceipt(signature,p)}catch{throw error(503,'RPC unavailable or network mismatch')}need(valid,422,'Receipt not finalized or does not match prediction');need(!get('SELECT id FROM predictions WHERE receipt=?',signature),409,'Receipt already used');need(run('UPDATE predictions SET receipt=?,receipt_network=? WHERE id=? AND receipt IS NULL',signature,network,id).changes===1,409,'Receipt already recorded');return send(res,200,{id,signature,network,verified:true})}
+if(method==='POST'&&path==='/v1/admin/markets'){admin(req);const b=await body(req);need(str(b.id,100)&&str(b.sport,30)&&str(b.title)&&str(b.home)&&str(b.away)&&str(b.source,500)&&b.home!==b.away&&Number.isSafeInteger(b.closes_at)&&b.closes_at>now(),400,'Invalid market');need(!get('SELECT id FROM markets WHERE id=?',b.id),409,'Market already exists');run('INSERT INTO markets(id,sport,title,home,away,closes_at,source) VALUES(?,?,?,?,?,?,?)',b.id,b.sport,b.title,b.home,b.away,b.closes_at,b.source);return send(res,201,{id:b.id})}
+if(method==='POST'&&path==='/v1/admin/settle'){admin(req);const {id,outcome,result_source}=await body(req);need(str(id,100)&&['home','away','void'].includes(outcome)&&str(result_source,500),400,'Invalid result');const m=get('SELECT * FROM markets WHERE id=?',id);need(m&&!m.outcome&&m.closes_at<=now(),409,'Market not closed or already settled');db.exec('BEGIN');try{run('UPDATE markets SET outcome=?,result_source=?,settled_at=? WHERE id=?',outcome,result_source,now(),id);run('UPDATE predictions SET points=CASE WHEN ?=\'void\' THEN NULL WHEN selection=? THEN 1 ELSE 0 END WHERE market_id=?',outcome,outcome,id);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}return send(res,200,{id,outcome})}
+return send(res,404,{error:'Not found'});
+}catch(e){if(!e.status)console.error('Request failed:',e.message);if(!res.headersSent)send(res,e.status||500,{error:e.status?e.message:'Internal error'});else res.end()}});
+server.requestTimeout=20000;server.headersTimeout=10000;server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('AgentArena listening on '+network));

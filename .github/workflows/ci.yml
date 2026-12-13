@@ -1,0 +1,21 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - run: node --check server.mjs
+      - run: |
+          DB_PATH=/tmp/arena-ci.sqlite PORT=3000 node server.mjs &
+          trap 'kill $!' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:3000/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:3000/health
+          curl -fsS http://localhost:3000/v1/dashboard

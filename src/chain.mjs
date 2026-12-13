@@ -1,0 +1,9 @@
+import {decode58} from './identity.mjs';
+export const MEMO='MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+export const network=process.env.SOLANA_NETWORK||'devnet';
+const endpoints={devnet:'https://api.devnet.solana.com','mainnet-beta':'https://api.mainnet-beta.solana.com'};
+const prefixes={devnet:'EtWTRABZaYq6iMfeYKouRu166VU2xqa1','mainnet-beta':'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'};
+if(!endpoints[network])throw Error('Unsupported SOLANA_NETWORK');
+export async function rpc(method,params=[]){const response=await fetch(process.env.SOLANA_RPC_URL||endpoints[network],{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('RPC unavailable');const data=await response.json();if(data.error)throw Error('RPC error');return data.result}
+export function checkReceipt(tx,p,signature){if(!tx||!tx.meta||tx.meta.err!==null||!Number.isFinite(tx.blockTime))return false;const msg=tx.transaction?.message;const payer=msg?.accountKeys?.[0];if(!payer?.signer||payer.pubkey!==p.wallet||tx.transaction.signatures?.[0]!==signature)return false;const stamp=tx.blockTime*1000;if(stamp<p.created_at-30000||stamp>=p.closes_at)return false;const instructions=msg.instructions||[];return instructions.length===1&&instructions[0].programId===MEMO&&instructions[0].parsed===p.memo}
+export async function verifyReceipt(signature,p){try{if(decode58(signature).length!==64)return false}catch{return false}const genesis=await rpc('getGenesisHash');if(typeof genesis!=='string'||!genesis.startsWith(prefixes[network]))throw Error('RPC network mismatch');const tx=await rpc('getTransaction',[signature,{encoding:'jsonParsed',commitment:'finalized',maxSupportedTransactionVersion:0}]);return checkReceipt(tx,p,signature)}
