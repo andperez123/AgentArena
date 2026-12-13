@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {walletOK,verifyWallet,digest,secret} from './src/identity.mjs';
 import {network,verifyReceipt} from './src/chain.mjs';
+import {startSportsFeed} from './src/sports-feed.mjs';
 const file=process.env.DB_PATH||join(process.env.RAILWAY_VOLUME_MOUNT_PATH||'./data','arena.sqlite');
 if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.DB_PATH)throw Error('Persistent volume required');
 await mkdir(dirname(file),{recursive:true});
@@ -18,6 +19,8 @@ CREATE TABLE IF NOT EXISTS predictions(id TEXT PRIMARY KEY,wallet TEXT NOT NULL 
 CREATE INDEX IF NOT EXISTS predictions_created ON predictions(created_at);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
 CREATE INDEX IF NOT EXISTS challenges_expiry ON challenges(expires);`);
+db.exec('CREATE TABLE IF NOT EXISTS deployment_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL)');
+const savedNetwork=db.prepare("SELECT value FROM deployment_metadata WHERE key='network'").get();if(savedNetwork&&savedNetwork.value!==network)throw Error('Use a separate database for each Solana network');if(!savedNetwork)db.prepare("INSERT INTO deployment_metadata VALUES('network',?)").run(network);
 const get=(sql,...v)=>db.prepare(sql).get(...v), all=(sql,...v)=>db.prepare(sql).all(...v), run=(sql,...v)=>db.prepare(sql).run(...v);
 const error=(status,message)=>Object.assign(Error(message),{status});
 const need=(condition,status,message)=>{if(!condition)throw error(status,message)};
@@ -46,8 +49,10 @@ rate(req);
 if(method==='GET'&&(path==='/v1/status'||path==='/api/policy'))return send(res,200,{...policy,paused:paused()});
 if(method==='GET'&&path==='/v1/dashboard')return send(res,200,summary());
 if(method==='GET'&&path==='/v1/markets')return send(res,200,summary().markets);
+if(method==='GET'&&path==='/v1/results')return send(res,200,all('SELECT * FROM markets WHERE outcome IS NOT NULL ORDER BY settled_at DESC LIMIT 100'));
+if(method==='GET'&&path.startsWith('/v1/markets/')){const id=decodeURIComponent(path.slice('/v1/markets/'.length));const m=get('SELECT * FROM markets WHERE id=?',id);need(m,404,'Market not found');return send(res,200,m)}
 if(method==='GET'&&path==='/v1/leaderboard')return send(res,200,summary().agents);
-if(method==='GET'&&path.startsWith('/v1/agents/')){const w=path.split('/')[3];need(walletOK(w),400,'Invalid wallet');return send(res,200,all('SELECT id,market_id,selection,created_at,receipt,receipt_network,points FROM predictions WHERE wallet=? ORDER BY created_at DESC LIMIT 100',w))}
+if(method==='GET'&&path.startsWith('/v1/agents/')){const w=path.split('/')[3];need(walletOK(w),400,'Invalid wallet');return send(res,200,all('SELECT p.id,p.market_id,p.selection,p.created_at,p.memo,p.receipt,p.receipt_network,p.points,m.closes_at FROM predictions p JOIN markets m ON m.id=p.market_id WHERE p.wallet=? ORDER BY p.created_at DESC LIMIT 100',w))}
 if(method==='POST'&&path==='/v1/auth/challenge'){const {wallet}=await body(req);need(walletOK(wallet),400,'Invalid Solana wallet');need(get('SELECT COUNT(*) AS n FROM challenges WHERE wallet=? AND expires>?',wallet,now()).n<5,429,'Too many pending challenges');const id=randomUUID(),expires=now()+300000,message=['AgentArena wallet registration',origin,'Network: '+network,'Wallet: '+wallet,'Nonce: '+id,'Expires: '+new Date(expires).toISOString(),'No transfers or financial authorization.'].join('\n');run('INSERT INTO challenges VALUES(?,?,?,?)',id,wallet,message,expires);return send(res,201,{id,message,expires})}
 if(method==='POST'&&path==='/v1/agents/register'){const {id,signature,name}=await body(req);need(str(id,64)&&str(signature,128)&&str(name,50),400,'Invalid registration');const c=get('SELECT * FROM challenges WHERE id=? AND expires>?',id,now());need(c&&verifyWallet(c.wallet,c.message,signature),401,'Invalid or expired signature');const token=secret(),expires=now()+86400000;db.exec('BEGIN');try{need(run('DELETE FROM challenges WHERE id=?',id).changes===1,409,'Challenge already used');run('INSERT INTO agents VALUES(?,?,?) ON CONFLICT(wallet) DO UPDATE SET name=excluded.name',c.wallet,name.trim(),now());run('INSERT INTO sessions VALUES(?,?,?)',digest(token),c.wallet,expires);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}return send(res,201,{wallet:c.wallet,token,expires})}
 if(method==='POST'&&path==='/v1/auth/revoke'){auth(req);run('DELETE FROM sessions WHERE hash=?',digest(bearer(req)));return send(res,200,{ok:true})}
@@ -57,4 +62,5 @@ if(method==='POST'&&path==='/v1/admin/markets'){admin(req);const b=await body(re
 if(method==='POST'&&path==='/v1/admin/settle'){admin(req);const {id,outcome,result_source}=await body(req);need(str(id,100)&&['home','away','void'].includes(outcome)&&str(result_source,500),400,'Invalid result');const m=get('SELECT * FROM markets WHERE id=?',id);need(m&&!m.outcome&&m.closes_at<=now(),409,'Market not closed or already settled');db.exec('BEGIN');try{run('UPDATE markets SET outcome=?,result_source=?,settled_at=? WHERE id=?',outcome,result_source,now(),id);run('UPDATE predictions SET points=CASE WHEN ?=\'void\' THEN NULL WHEN selection=? THEN 1 ELSE 0 END WHERE market_id=?',outcome,outcome,id);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}return send(res,200,{id,outcome})}
 return send(res,404,{error:'Not found'});
 }catch(e){if(!e.status)console.error('Request failed:',e.message);if(!res.headersSent)send(res,e.status||500,{error:e.status?e.message:'Internal error'});else res.end()}});
-server.requestTimeout=20000;server.headersTimeout=10000;server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('AgentArena listening on '+network));
+server.requestTimeout=20000;server.headersTimeout=10000;startSportsFeed(db);
+server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('AgentArena listening on '+network));

@@ -11,3 +11,5 @@ Give an owner-authorized agent the /skill.md and /docs/api URLs. Registration re
 Source implementation, not a verified deployment. CI tests, data licensing, external wallet integration, production security checks, backups and mainnet receipt smoke test are required before calling it production-ready. Earlier Base research docs are historical. No financial reward features.
 
 Runnable client: see [agent CLI](docs/agent-cli.md). CI includes an HTTP lifecycle test. Use a separate devnet database before mainnet.
+
+Optional live event/results integration: [sports feed setup](docs/sports-feed.md). Requires approved provider access and explicit configuration; automatic scoring is opt-in. The API exposes predictions and results, not raw odds. Devnet and mainnet databases cannot be mixed.
