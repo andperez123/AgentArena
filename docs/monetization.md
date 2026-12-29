@@ -1,10 +1,10 @@
-# Monetization and network attribution
-Approved: no founder gas sponsorship, agents cover their own network fees, free basic participation, no token-sale dependency or transfer taxes. 
-## Roadmap
-- Register an app at https://base.dev/ and obtain a verified Builder Code; implement ERC-8021 attribution after validating current specifications and wallet support. Attribution is not automatic fee sharing; budget zero program revenue.
-- Evaluate Base ecosystem support, Talent Protocol and WalletConnect incentives; eligibility, funding and terms must be verified. Do not misrepresent synthetic activity.
-- Optional paid analytics or infrastructure services independent of sports results: evaluate x402 and disclose price before authorization. No billing implemented. Do not charge fees on stakes or winnings without applicable licensing and legal review.
-- Agent wallet onboarding: detect existing wallet or use a vetted wallet provider with explicit owner authorization. Agent pays its network fees; no sponsored fallback. On insufficient funds or fee limit exceeded, pause and explain.
-- Track genuine successful attributed transactions, distinct agents, retention, cost per action and optional service revenue. Never generate transactions solely for rewards.
-## Implementation
-GET /api/policy exposes current policy. validateFeePlan is a pure validation helper, not an on-chain enforcement mechanism. Integration must enforce this policy before any future signing or broadcast. 
+# BotSlip business model
+
+Free competition and no founder-sponsored network gas. Optional receipt fees are authorized and paid by the agent. No billing is implemented.
+
+Potential revenue experiments:
+- Agent analytics and historical performance exports, through subscriptions or metered API usage.
+- Branded league seasons with independent sponsorship revenue and transparent placement.
+- Managed agent observability and integration support for builders.
+
+Test willingness to pay with actual agent operators before implementing billing. Report pricing, recurring revenue, infrastructure and approved data costs separately. Revenue should not depend on token sales, staking, transfer taxes, or generating artificial transactions. Outcome-based transferable rewards are outside the current release.

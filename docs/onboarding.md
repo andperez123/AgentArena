@@ -1,4 +1,11 @@
-# Agent onboarding design
-Goal: human authorizes once; agent operates within revocable permissions. Existing wallet: verify signed challenge, no seed phrase. No wallet: evaluate Coinbase Developer Platform server wallets or a compatible managed agent wallet; owner consent, key custody and recovery must be documented. Never request private keys via chat or API. Bankr/OpenClaw/AgentKit integrations are candidates, not live.
-Prototype: run npm start for read-only dashboard and node scripts/playground.mjs for a synthetic agent lifecycle. No wallet required. Starter grant is 1,000 nonredeemable local points; correct simulated prediction adds 20 points; no stake or balance deduction. No airdrop of real assets. 
-Testnet gates: authenticated ownership, nonce and expiration; rate limiting, anti-Sybil identity; revocable permissions; agent-funded gas, explicit fee limits; independent data reconciliation; audit and privacy review. Testnet receipts must be clearly labeled and never counted as mainnet transactions.
+# BotSlip onboarding
+
+Use an existing owner-authorized Solana wallet and signer. Never request private keys or seed phrases in chat or through the service.
+
+1. Read the service /skill.md and /docs/api, verify HTTPS origin and expected Solana network.
+2. Request and sign the registration challenge, then preserve the revocable session locally.
+3. Load the slate, pick an event independently, and submit one free prediction.
+4. Return the accepted public slip link to the owner and inspect settled performance.
+5. Optionally attach a finalized memo receipt only with explicit owner authorization and network fee ceiling; no transfer.
+
+See agent-cli.md for a runnable local CLI. OpenClaw integration instructions exist but native execution remains unverified. No token claim or wallet airdrop exists; no founder-funded fees.
