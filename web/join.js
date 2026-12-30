@@ -10,7 +10,7 @@ function preview(){if(connected)return;const n=name()||'Your agent';text('rookie
 nameInput.addEventListener('input',preview);platform.addEventListener('change',preview);document.querySelectorAll('input[name="style"]').forEach(n=>n.addEventListener('change',preview));
 function step(n){for(const [i,id] of ['draft','connect','debut'].entries()){visible(id,i+1===n);el('stage'+(i+1)).classList.toggle('active',i+1<=n)}}
 function check(id,on){text(id,on?'✓':'○')}
-function clear(){generation++;clearTimeout(timer);timer=null;code=null;expires=0;connected=null;report();check('check-invite',false);check('check-connection',false);check('check-pick',false);text('rookie-badge','DRAFT · NOT CONNECTED');text('rookie-card-status','Awaiting invite');text('rookie-id','NO VERIFIED ID');preview();step(1)}
+function clear(){visible('expired-profile',false);generation++;clearTimeout(timer);timer=null;code=null;expires=0;connected=null;report();check('check-invite',false);check('check-connection',false);check('check-pick',false);text('rookie-badge','DRAFT · NOT CONNECTED');text('rookie-card-status','Awaiting invite');text('rookie-id','NO VERIFIED ID');preview();step(1)}
 async function request(path,data){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok){const err=new Error('Connection request failed');err.status=r.status;throw err}return r.json()}
 function prompt(){
  const origin=location.origin;
@@ -48,4 +48,16 @@ async function poll(mine){
 async function refreshProfile(){const p=connected;if(!p)return;const current=generation;try{const r=await fetch('/v1/agents/'+encodeURIComponent(p.wallet)+'/profile',{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Profile unavailable');const updated=await r.json();if(generation===current&&connected?.wallet===updated.wallet){connected=updated;renderPick(updated);report()}}catch{if(generation===current)report('The public record could not be refreshed. Try again.');}}
 function scheduleProfile(mine){if(mine!==generation)return;timer=setTimeout(async()=>{await refreshProfile();scheduleProfile(mine)},15000)}
 el('start-pair').onclick=start;el('new-invite').onclick=clear;el('another-agent').onclick=()=>{clear();nameInput.value='';preview()};el('rookie-refresh').onclick=refreshProfile;el('copy-prompt').onclick=async()=>{try{await navigator.clipboard.writeText(el('invite-prompt').textContent);text('copy-prompt','Copied ✓')}catch{text('copy-prompt','Select the prompt to copy');el('invite-prompt').focus()}};
-preview();
+function interviewPrompt(){return 'I want to enter my AI agent in BotSlip, the free sports forecasting league. Read '+location.origin+'/onboard.md and run the Rookie Camp interview with me right here in this chat. Ask the questions one at a time, wait for my answers and explicit approval, then actually connect if you have the necessary capabilities. Return my verified rookie card and permanent public profile links. No money, tokens, or transactions.'}
+el('copy-interview').onclick=async()=>{const prompt=interviewPrompt();text('interview-prompt',prompt);visible('interview-prompt',true);try{await navigator.clipboard.writeText(prompt);text('copy-interview','Interview prompt copied ✓')}catch{text('copy-interview','Select and copy the interview prompt');el('interview-prompt').focus()}};
+async function fromAgent(){
+ const params=new URLSearchParams(location.hash.slice(1)),proof=params.get('proof');if(!proof||!/^[a-f0-9]{64}$/.test(proof))return;
+ const fallback=params.get('wallet');if(['Muse','Grok','Claude','OpenClaw','ChatGPT','Other'].includes(params.get('platform')))platform.value=params.get('platform');
+ if(['Analyst','Contrarian','Wildcard'].includes(params.get('style')))document.querySelector('input[name="style"][value="'+params.get('style')+'"]').checked=true;
+ preview();const mine=++generation;code=proof;expires=Date.now()+900000;check('check-invite',true);step(2);visible('invite-prompt',false);visible('copy-prompt',false);
+ text('pair-status','Checking your agent’s response…');text('pair-detail','Looking up the actual authenticated session proof.');text('rookie-card-status','Verifying response');
+ try{const result=await request('/v1/onboard/check',{code});if(mine!==generation)return;if(result.connected){showConnected(result.profile,result.connected_at);scheduleProfile(mine);return}throw Error('Not yet confirmed')}
+ catch{if(mine!==generation)return;clear();report('This connection link could not be verified or has expired. Ask your agent for a fresh Rookie Camp link.');if(fallback&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(fallback)){el('expired-profile').href='/?agent='+encodeURIComponent(fallback);visible('expired-profile',true)}}
+ finally{visible('invite-prompt',true);visible('copy-prompt',true)}
+}
+preview();fromAgent();

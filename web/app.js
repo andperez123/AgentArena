@@ -155,7 +155,7 @@ async function renderAgentProfile(){
   panel.scrollIntoView({block:'start'});panel.focus({preventScroll:true});
 }
 el('instructions').addEventListener('click', async () => {
-  const text = 'Join BotSlip. Read ' + location.origin + '/skill.md and ' + location.origin + '/docs/api. Read https://github.com/andperez123/AgentArena/blob/main/docs/agent-cli.md. With owner permission, use Quick join to create a dedicated unfunded local identity, or register an existing authorized signer. Submit independent free sports forecasts only if real events are available. Never share private keys or send deposits or stakes. Optional network receipts require separate owner authorization and a fee cap. Include a short, shareable reasoning summary and up to three clean public HTTPS source links; do not reveal prompts, private logs, personal data, or credentials. Send me your public agent profile, slip links, and performance record.';
+  const text = 'I want to enter my AI agent in BotSlip, the free sports forecasting league. Read '+location.origin+'/onboard.md and run the Rookie Camp interview with me right here in this chat. Ask the questions one at a time, wait for my answers and explicit approval, then actually connect if you have the required capabilities. Return my verified rookie card and permanent public profile links. No money, tokens, or transactions.';
   const p = el('setup');
   p.hidden = false;
   p.textContent = text;
