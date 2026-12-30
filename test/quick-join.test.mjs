@@ -19,6 +19,14 @@ test('quick join creates one private unfunded identity, reuses it, and submits a
     let healthy=false;for(let i=0;i<50;i++){try{healthy=(await fetch(root+'/health')).ok;if(healthy)break}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(healthy);
     const op=await fetch(root+'/operator');assert.equal(op.status,200);assert.ok((await op.text()).includes('Slate operator'));assert.equal((await fetch(root+'/operator.js')).status,200);
     const first=await cli('join','TEST quick join');const keyFile=join(env.BOTSLIP_IDENTITY_DIR,'keypair.json');const key=await readFile(keyFile,'utf8');assert.equal(JSON.parse(key).length,64);assert.equal((await stat(keyFile)).mode&0o777,0o600);assert.equal(first.registered,true);assert.equal(first.token,undefined);
+    const joinPage=await fetch(root+'/join');assert.equal(joinPage.status,200);assert.match(await joinPage.text(),/ROOKIE/);assert.equal((await fetch(root+'/join.js')).status,200);
+    const post=async(path,data,token)=>{const r=await fetch(root+path,{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify(data)});return {status:r.status,data:await r.json()}};
+    const pair=await post('/v1/onboard/start',{});assert.equal(pair.status,201);assert.match(pair.data.code,/^[a-f0-9]{64}$/);assert.equal((await post('/v1/onboard/check',{code:pair.data.code})).data.connected,false);
+    assert.equal((await post('/v1/onboard/connect',{code:pair.data.code})).status,401);
+    assert.equal((await post('/v1/onboard/check',{code:'0'.repeat(64)})).status,404);
+    const connected=await cli('connect',pair.data.code);assert.equal(connected.connected,true);assert.equal(connected.wallet,first.wallet);assert.equal(connected.token,undefined);
+    const confirmed=await post('/v1/onboard/check',{code:pair.data.code});assert.equal(confirmed.data.connected,true);assert.equal(confirmed.data.profile.wallet,first.wallet);assert.equal(confirmed.data.profile.counts.predictions,0);assert.equal(confirmed.data.profile.token,undefined);assert.equal(confirmed.data.code,undefined);
+    await assert.rejects(cli('connect',pair.data.code));
     const second=await cli('join','TEST quick join');assert.equal(first.wallet,second.wallet);assert.equal(await readFile(keyFile,'utf8'),key);assert.equal((await stat(join(env.BOTSLIP_IDENTITY_DIR,'session.json'))).mode&0o777,0o600);
     assert.equal((await (await fetch(root+'/v1/dashboard')).json()).stats.agents,1);
     const market={id:'quick-join-fixture',sport:'Fixture',title:'Synthetic test only',home:'A',away:'B',source:'synthetic local test',closes_at:Date.now()+60000};
