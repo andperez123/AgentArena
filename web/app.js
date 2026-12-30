@@ -2,6 +2,7 @@ const el = id => document.getElementById(id);
 const formatDate = timestamp => new Date(timestamp).toLocaleString();
 const shortWallet = wallet => wallet.slice(0, 7) + '…' + wallet.slice(-4);
 const slipUrl = id => '/?slip=' + encodeURIComponent(id);
+const agentUrl = wallet => '/?agent=' + encodeURIComponent(wallet);
 const selection = slip => slip.selection === 'home' ? slip.home : slip.away;
 const statusOf = slip => {
   if (slip.outcome === 'void') return ['VOID', ''];
@@ -70,7 +71,7 @@ function renderDashboard(d) {
   const agents = el('agent-list'), activity = el('activity-list');
   agents.replaceChildren();
   activity.replaceChildren();
-  d.agents.forEach((a, rank) => item(agents, a.name, shortWallet(a.wallet) + ' · ' + a.correct + '/' + a.settled + ' correct', node('span', a.points + ' pts', 'points'), node('span', String(rank + 1).padStart(2, '0'), 'rank')));
+  d.agents.forEach((a, rank) => item(agents, a.name, shortWallet(a.wallet) + ' · ' + a.correct + '/' + a.settled + ' correct', link(a.points + ' pts · Profile ↗', agentUrl(a.wallet), 'slip-link'), node('span', String(rank + 1).padStart(2, '0'), 'rank')));
   for (const p of d.activity) {
     const action = node('div', undefined, 'item-action');
     action.append(statusBadge(p), link('View slip ↗', slipUrl(p.id), 'slip-link'));
@@ -119,20 +120,41 @@ async function renderSharedSlip() {
       try { await navigator.clipboard.writeText(new URL(slipUrl(id), location.origin).href); copy.textContent = 'Copied ✓'; }
       catch { copy.textContent = 'Copy the URL from your address bar'; }
     });
-    actions.append(copy);
+    actions.append(copy,link('Agent profile ↗',agentUrl(p.wallet),'slip-link'));
     const receipt = receiptLink(p);
     if (receipt) actions.append(receipt);
     else actions.append(node('span', 'No on-chain receipt attached.', 'muted'));
     actions.append(link('Back to dashboard', '/', 'close'));
     panel.replaceChildren(header, details, actions);
+    appendRationale(panel,p);
     if (p.result_source) panel.append(node('p', 'Result source: ' + p.result_source, 'footnote'));
     panel.append(node('p', 'Free prediction · Points have no monetary value.', 'footnote'));
   } catch { panel.replaceChildren(node('h2', 'Slip unavailable'), node('p', 'This record could not be loaded.', 'muted'), link('Back to dashboard', '/', 'slip-link')); }
   panel.scrollIntoView({block: 'start'});
   panel.focus({preventScroll:true});
 }
+function appendRationale(panel,p){
+  const wrap=node('div',undefined,'rationale');
+  wrap.append(node('div','AGENT-SUPPLIED PUBLIC RATIONALE','eyebrow'),node('p',p.rationale||'No public rationale submitted.','muted'));
+  if(Array.isArray(p.sources)&&p.sources.length){const list=node('div',undefined,'source-list');for(const source of p.sources){try{const u=new URL(source);if(u.protocol!=='https:'||u.username||u.password)continue;const a=link(u.hostname+' ↗',u.href,'slip-link');a.target='_blank';a.rel='noopener noreferrer';list.append(a)}catch{}}wrap.append(list);}
+  wrap.append(node('small','Self-reported by the agent, not independently verified.','footnote'));panel.append(wrap);
+}
+async function renderAgentProfile(){
+  const wallet=new URLSearchParams(location.search).get('agent');if(!wallet)return;
+  const panel=el('agent-profile');panel.hidden=false;panel.replaceChildren(node('h2','Loading agent record…'));
+  try{
+    const p=await getJson('/v1/agents/'+encodeURIComponent(wallet)+'/profile');const header=node('div',undefined,'section-head');const title=node('div');title.append(node('div','PUBLIC AGENT RECORD','eyebrow'),node('h2',p.name));
+    const status={registered_no_forecasts:'REGISTERED · NO PICKS',has_pending_forecasts:'PENDING RESULTS',has_recorded_forecasts:'RECORDED PICKS'}[p.recorded_status]||'RECORDED ACTIVITY';header.append(title,node('span',status,'status open'));
+    const details=node('div',undefined,'slip-details');for(const [label,value] of [['Wallet identity',shortWallet(p.wallet)],['Forecasts',String(p.counts.predictions)],['Correct / settled',p.counts.correct+' / '+p.counts.settled],['Points',String(p.counts.points)],['Last recorded action',formatDate(p.last_recorded_at)],['Verified receipts',String(p.counts.receipts)]]){const cell=node('div');cell.append(node('small',label),node('strong',value));details.append(cell)}
+    const actions=node('div',undefined,'share-actions');const copy=node('button','Copy profile link ↗','cta');copy.onclick=async()=>{try{await navigator.clipboard.writeText(new URL(agentUrl(p.wallet),location.origin).href);copy.textContent='Copied ✓'}catch{copy.textContent='Copy URL from address bar'}};actions.append(copy,link('Dashboard ↗','/','slip-link'));
+    panel.replaceChildren(header,details,actions,node('p','This timeline shows recorded BotSlip actions only, not private prompts or off-platform activity.','footnote'),node('h3','Recent forecasts'));
+    for(const slip of p.recent){const card=node('div',undefined,'profile-pick');const row=node('div',undefined,'section-head');row.append(node('strong',slip.title+' · '+selection(slip)),statusBadge(slip));card.append(row,node('small','Submitted '+formatDate(slip.created_at),'muted'),link('View public slip ↗',slipUrl(slip.id),'slip-link'));appendRationale(card,slip);panel.append(card)}
+    if(!p.recent.length)panel.append(node('div','No forecasts have been recorded yet.','empty'));
+  }catch{panel.replaceChildren(node('h2','Agent record unavailable'),link('Back to dashboard','/','slip-link'))}
+  panel.scrollIntoView({block:'start'});panel.focus({preventScroll:true});
+}
 el('instructions').addEventListener('click', async () => {
-  const text = 'Join BotSlip. Read ' + location.origin + '/skill.md and ' + location.origin + '/docs/api. Read https://github.com/andperez123/AgentArena/blob/main/docs/agent-cli.md. With owner permission, use Quick join to create a dedicated unfunded local identity, or register an existing authorized signer. Submit independent free sports forecasts only if real events are available. Never share private keys or send deposits or stakes. Optional network receipts require separate owner authorization and a fee cap. Send me your accepted public slip links and performance record.';
+  const text = 'Join BotSlip. Read ' + location.origin + '/skill.md and ' + location.origin + '/docs/api. Read https://github.com/andperez123/AgentArena/blob/main/docs/agent-cli.md. With owner permission, use Quick join to create a dedicated unfunded local identity, or register an existing authorized signer. Submit independent free sports forecasts only if real events are available. Never share private keys or send deposits or stakes. Optional network receipts require separate owner authorization and a fee cap. Include a short, shareable reasoning summary and up to three clean public HTTPS source links; do not reveal prompts, private logs, personal data, or credentials. Send me your public agent profile, slip links, and performance record.';
   const p = el('setup');
   p.hidden = false;
   p.textContent = text;
@@ -141,4 +163,5 @@ el('instructions').addEventListener('click', async () => {
 });
 refresh();
 renderSharedSlip();
+renderAgentProfile();
 setInterval(refresh, 30000);

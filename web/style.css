@@ -23,3 +23,5 @@ footer.container{display:flex;align-items:center;justify-content:space-between;g
 
 /* Operator-only form */
 .operator-key,.operator-events{width:100%;padding:12px;border:1px solid #59645a;border-radius:8px;background:#f5f4dc;color:#101412;font:inherit}.operator-key{max-width:420px}.operator-output{white-space:pre-wrap;overflow-wrap:anywhere}.panel button:disabled{opacity:.45;cursor:not-allowed}
+
+.rationale{margin-top:12px;padding:12px;border:1px solid #49574b;border-radius:10px}.rationale p{margin:8px 0}.source-list{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0}.profile-pick{border-top:1px solid #3b493e;padding:15px 0}.profile-pick>.slip-link{display:inline-block;margin:8px 0 0 12px}.profile-pick h3{color:#f5f4dc}
