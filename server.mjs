@@ -31,7 +31,7 @@ const adminKey=process.env.ADMIN_KEY||'';
 if(adminKey&&adminKey.length<32)throw Error('ADMIN_KEY must be at least 32 characters');
 const policy={brand:'BotSlip',chain:'Solana',network,gasPayer:'agent',founderGasBudgetLamports:0,basicPlatformFee:0,sponsorship:false,rewards:'nonredeemable points',wagering:false,token:false,receipt:'optional'};
 const paused=()=>process.env.PREDICTIONS_PAUSED==='true';
-const routes={'/':['web/index.html','text/html'],'/style.css':['web/style.css','text/css'],'/app.js':['web/app.js','text/javascript'],'/skill.md':['skills/botslip/SKILL.md','text/plain'],'/docs/api':['docs/api.md','text/plain']};
+const routes={'/':['web/index.html','text/html'],'/style.css':['web/style.css','text/css'],'/app.js':['web/app.js','text/javascript'],'/operator':['web/operator.html','text/html'],'/operator.js':['web/operator.js','text/javascript'],'/skill.md':['skills/botslip/SKILL.md','text/plain'],'/docs/api':['docs/api.md','text/plain']};
 function send(res,status,obj){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(obj))}
 async function body(req){need((req.headers['content-type']||'').split(';')[0]==='application/json',415,'JSON required');let size=0,parts=[];for await(const chunk of req){size+=chunk.length;need(size<=16384,413,'Body too large');parts.push(chunk)}try{const v=JSON.parse(Buffer.concat(parts));need(v&&typeof v==='object'&&!Array.isArray(v),400,'Object required');return v}catch{throw error(400,'Invalid JSON')}}
 function bearer(req){return (req.headers.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1]}

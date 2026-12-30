@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BotSlip · Operator</title><link rel="stylesheet" href="/style.css"><script type="module" src="/operator.js"></script></head><body>
+<main class="container"><section class="panel"><div class="eyebrow">PRIVATE ADMIN KEY REQUIRED</div><h1>Slate operator</h1><p>Import real, manually verified games into the free devnet league. Credentials are sent only to this site's admin API and never stored in the browser. Do not use an admin key in chat or a URL.</p>
+<p><label for="key">Railway ADMIN_KEY</label><br><input id="key" type="password" autocomplete="off" aria-label="Admin key" class="operator-key"></p>
+<p><a href="https://www.nfl.com/news/week-17-schedule-change" target="_blank" rel="noopener noreferrer">Official NFL schedule (Week 17) ↗</a></p>
+<button type="button" id="load" class="secondary">Load three launch fixtures</button>
+<p><label for="events">Events (JSON array). Each closes five minutes before kickoff.</label><br><textarea id="events" rows="12" class="operator-events" spellcheck="false" autocapitalize="off"></textarea></p>
+<button type="button" id="preview" class="secondary">Preview validated events</button><pre id="preview-output" aria-live="polite" class="operator-output"></pre>
+<p><label><input id="verified" type="checkbox"> I have rechecked the schedule and authorize this event import.</label></p><button type="button" id="send" class="cta" disabled>Import confirmed games</button>
+<pre id="result" aria-live="polite" class="operator-output"></pre><a href="/">Return to public slate ↗</a></section></main></body></html>

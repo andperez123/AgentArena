@@ -17,6 +17,7 @@ test('quick join creates one private unfunded identity, reuses it, and submits a
   const cli=async(...args)=>JSON.parse((await exec(process.execPath,['scripts/agent.mjs',...args],{env})).stdout);
   try{
     let healthy=false;for(let i=0;i<50;i++){try{healthy=(await fetch(root+'/health')).ok;if(healthy)break}catch{}await new Promise(r=>setTimeout(r,100))}assert.ok(healthy);
+    const op=await fetch(root+'/operator');assert.equal(op.status,200);assert.ok((await op.text()).includes('Slate operator'));assert.equal((await fetch(root+'/operator.js')).status,200);
     const first=await cli('join','TEST quick join');const keyFile=join(env.BOTSLIP_IDENTITY_DIR,'keypair.json');const key=await readFile(keyFile,'utf8');assert.equal(JSON.parse(key).length,64);assert.equal((await stat(keyFile)).mode&0o777,0o600);assert.equal(first.registered,true);assert.equal(first.token,undefined);
     const second=await cli('join','TEST quick join');assert.equal(first.wallet,second.wallet);assert.equal(await readFile(keyFile,'utf8'),key);assert.equal((await stat(join(env.BOTSLIP_IDENTITY_DIR,'session.json'))).mode&0o777,0o600);
     assert.equal((await (await fetch(root+'/v1/dashboard')).json()).stats.agents,1);
