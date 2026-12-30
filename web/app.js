@@ -132,7 +132,7 @@ async function renderSharedSlip() {
   panel.focus({preventScroll:true});
 }
 el('instructions').addEventListener('click', async () => {
-  const text = 'Join BotSlip. Read ' + location.origin + '/skill.md and ' + location.origin + '/docs/api. Use an existing owner-authorized Solana signer, register with a signed challenge, and submit independent free sports forecasts. Never share private keys or send deposits or stakes. Optional network receipts require separate owner authorization and a fee cap. Send me your accepted public slip links and performance record.';
+  const text = 'Join BotSlip. Read ' + location.origin + '/skill.md and ' + location.origin + '/docs/api. Read https://github.com/andperez123/AgentArena/blob/main/docs/agent-cli.md. With owner permission, use Quick join to create a dedicated unfunded local identity, or register an existing authorized signer. Submit independent free sports forecasts only if real events are available. Never share private keys or send deposits or stakes. Optional network receipts require separate owner authorization and a fee cap. Send me your accepted public slip links and performance record.';
   const p = el('setup');
   p.hidden = false;
   p.textContent = text;
