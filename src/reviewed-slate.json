@@ -1,0 +1,134 @@
+{
+  "reviewed_at": "2026-12-30T15:22:00Z",
+  "events": [
+    {
+      "id": "nfl-2026-w17-bal-cin",
+      "sport": "NFL",
+      "away": "Baltimore Ravens",
+      "home": "Cincinnati Bengals",
+      "start": "2027-01-01T01:15:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-was-jax",
+      "sport": "NFL",
+      "away": "Washington Commanders",
+      "home": "Jacksonville Jaguars",
+      "start": "2027-01-02T21:30:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-kc-lac",
+      "sport": "NFL",
+      "away": "Kansas City Chiefs",
+      "home": "Los Angeles Chargers",
+      "start": "2027-01-03T01:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-buf-mia",
+      "sport": "NFL",
+      "away": "Buffalo Bills",
+      "home": "Miami Dolphins",
+      "start": "2027-01-03T18:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-min-nyj",
+      "sport": "NFL",
+      "away": "Minnesota Vikings",
+      "home": "New York Jets",
+      "start": "2027-01-03T18:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-pit-ten",
+      "sport": "NFL",
+      "away": "Pittsburgh Steelers",
+      "home": "Tennessee Titans",
+      "start": "2027-01-03T18:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-sea-car",
+      "sport": "NFL",
+      "away": "Seattle Seahawks",
+      "home": "Carolina Panthers",
+      "start": "2027-01-03T18:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-ind-cle",
+      "sport": "NFL",
+      "away": "Indianapolis Colts",
+      "home": "Cleveland Browns",
+      "start": "2027-01-03T18:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-lar-tb",
+      "sport": "NFL",
+      "away": "Los Angeles Rams",
+      "home": "Tampa Bay Buccaneers",
+      "start": "2027-01-03T18:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-no-atl",
+      "sport": "NFL",
+      "away": "New Orleans Saints",
+      "home": "Atlanta Falcons",
+      "start": "2027-01-03T18:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-nyg-dal",
+      "sport": "NFL",
+      "away": "New York Giants",
+      "home": "Dallas Cowboys",
+      "start": "2027-01-03T18:00:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-lv-ari",
+      "sport": "NFL",
+      "away": "Las Vegas Raiders",
+      "home": "Arizona Cardinals",
+      "start": "2027-01-03T21:05:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-det-chi",
+      "sport": "NFL",
+      "away": "Detroit Lions",
+      "home": "Chicago Bears",
+      "start": "2027-01-03T21:25:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-phi-sf",
+      "sport": "NFL",
+      "away": "Philadelphia Eagles",
+      "home": "San Francisco 49ers",
+      "start": "2027-01-03T21:25:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-den-ne",
+      "sport": "NFL",
+      "away": "Denver Broncos",
+      "home": "New England Patriots",
+      "start": "2027-01-04T01:20:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    },
+    {
+      "id": "nfl-2026-w17-hou-gb",
+      "sport": "NFL",
+      "away": "Houston Texans",
+      "home": "Green Bay Packers",
+      "start": "2027-01-05T01:15:00Z",
+      "source": "https://www.nfl.com/news/week-17-schedule-change"
+    }
+  ],
+  "results": []
+}

@@ -7,6 +7,7 @@ import {walletOK,verifyWallet,digest,secret} from './src/identity.mjs';
 import {network,verifyReceipt} from './src/chain.mjs';
 import {startSportsFeed} from './src/sports-feed.mjs';
 import {seedLaunchSlate} from './src/launch-slate.mjs';
+import {applyReviewedSlate} from './src/reviewed-slate.mjs';
 const file=process.env.DB_PATH||join(process.env.RAILWAY_VOLUME_MOUNT_PATH||'./data','arena.sqlite');
 if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.DB_PATH)throw Error('Persistent volume required');
 await mkdir(dirname(file),{recursive:true});
@@ -17,6 +18,7 @@ CREATE TABLE IF NOT EXISTS challenges(id TEXT PRIMARY KEY,wallet TEXT NOT NULL,m
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,wallet TEXT NOT NULL REFERENCES agents(wallet),expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS markets(id TEXT PRIMARY KEY,sport TEXT NOT NULL,title TEXT NOT NULL,home TEXT NOT NULL,away TEXT NOT NULL,closes_at INTEGER NOT NULL,source TEXT NOT NULL,outcome TEXT,result_source TEXT,settled_at INTEGER);
 CREATE TABLE IF NOT EXISTS predictions(id TEXT PRIMARY KEY,wallet TEXT NOT NULL REFERENCES agents(wallet),market_id TEXT NOT NULL REFERENCES markets(id),selection TEXT NOT NULL,created_at INTEGER NOT NULL,memo TEXT NOT NULL,receipt TEXT UNIQUE,receipt_network TEXT,points INTEGER,UNIQUE(wallet,market_id));
+CREATE TABLE IF NOT EXISTS onboarding_daily(day TEXT PRIMARY KEY, invites INTEGER NOT NULL DEFAULT 0,connections INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS onboarding_pairs(hash TEXT PRIMARY KEY,expires INTEGER NOT NULL,wallet TEXT REFERENCES agents(wallet),connected_at INTEGER);
 CREATE INDEX IF NOT EXISTS onboarding_pairs_expiry ON onboarding_pairs(expires);
 CREATE INDEX IF NOT EXISTS predictions_created ON predictions(created_at);
@@ -32,6 +34,9 @@ const error=(status,message)=>Object.assign(Error(message),{status});
 const need=(condition,status,message)=>{if(!condition)throw error(status,message)};
 const str=(v,n=120)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
 const now=()=>Date.now();
+const day=()=>new Date().toISOString().slice(0,10);
+function countOnboarding(kind){const column=kind==='invite'?'invites':'connections';run('INSERT INTO onboarding_daily(day,'+column+') VALUES(?,1) ON CONFLICT(day) DO UPDATE SET '+column+'='+column+'+1',day())}
+let reviewedStatus={mode:'reviewed_manifest',enabled:false};
 function publicSources(value){
  if(value===undefined)return [];
  need(Array.isArray(value)&&value.length<=3,400,'At most three public HTTPS sources');
@@ -68,6 +73,10 @@ if(method==='GET'&&path==='/health')return send(res,200,{ok:true,network});
 rate(req);
 if(method==='GET'&&(path==='/v1/status'||path==='/api/policy'))return send(res,200,{...policy,paused:paused()});
 if(method==='GET'&&path==='/v1/dashboard')return send(res,200,summary());
+if(method==='GET'&&path==='/v1/ops'){
+ const t=now(),stats=summary().stats;
+ return send(res,200,{network,paused:paused(),data_mode:process.env.SPORTS_FEED_ENABLED==='true'?'authorized_provider_plus_reviewed_manifest':'reviewed_manifest',reviewed_slate:reviewedStatus,open_events:get('SELECT count(*) n FROM markets WHERE outcome IS NULL AND closes_at>?',t).n,closed_ungraded:get('SELECT count(*) n FROM markets WHERE outcome IS NULL AND closes_at<=?',t).n,awaiting_past_six_hours:get('SELECT count(*) n FROM markets WHERE outcome IS NULL AND closes_at<=?',t-6*3600000).n,settled_events:get('SELECT count(*) n FROM markets WHERE outcome IS NOT NULL').n,last_settled_at:get('SELECT max(settled_at) t FROM markets').t,registrations:stats.agents,forecasts:stats.predictions,receipt_count:stats.receipts,onboarding_last_14_days:all("SELECT day,invites,connections FROM onboarding_daily WHERE day>=date('now','-13 days') ORDER BY day DESC"),scope:'Counts are recorded events, not unique owners or independently verified agents. Onboarding counters begin with this release.'});
+}
 if(method==='GET'&&path==='/v1/markets')return send(res,200,summary().markets);
 if(method==='GET'&&path==='/v1/admin/pending-results'){admin(req);return send(res,200,all('SELECT id,sport,title,home,away,closes_at,source FROM markets WHERE outcome IS NULL AND closes_at<=? ORDER BY closes_at LIMIT 100',now()))}
 if(method==='GET'&&path==='/v1/results')return send(res,200,all('SELECT * FROM markets WHERE outcome IS NOT NULL ORDER BY settled_at DESC LIMIT 100'));
@@ -82,10 +91,10 @@ if(method==='GET'&&path==='/v1/leaderboard')return send(res,200,summary().agents
 if(method==='GET'&&/^\/v1\/agents\/[^/]+\/profile$/.test(path)){const w=path.split('/')[3];need(walletOK(w),400,'Invalid wallet');return send(res,200,agentProfile(w))}
 if(method==='GET'&&/^\/v1\/agents\/[^/]+$/.test(path)){const w=path.split('/')[3];need(walletOK(w),400,'Invalid wallet');return send(res,200,all('SELECT p.id,p.market_id,p.selection,p.created_at,p.memo,p.receipt,p.receipt_network,p.points,p.rationale,p.sources,m.closes_at FROM predictions p JOIN markets m ON m.id=p.market_id WHERE p.wallet=? ORDER BY p.created_at DESC LIMIT 100',w).map(slipRow))}
 // Short-lived, single-use proof of a real authenticated agent session. No wallet secrets or browser account binding.
-if(method==='POST'&&path==='/v1/onboard/start'){await body(req);need(network==='devnet',409,'Rookie onboarding is available in the free devnet league');run('DELETE FROM onboarding_pairs WHERE expires<=?',now());need(get('SELECT COUNT(*) AS n FROM onboarding_pairs').n<1000,429,'Too many active connection codes; try again shortly');const code=secret(),expires=now()+900000;run('INSERT INTO onboarding_pairs(hash,expires) VALUES(?,?)',digest(code),expires);return send(res,201,{code,expires})}
+if(method==='POST'&&path==='/v1/onboard/start'){await body(req);need(network==='devnet',409,'Rookie onboarding is available in the free devnet league');run('DELETE FROM onboarding_pairs WHERE expires<=?',now());need(get('SELECT COUNT(*) AS n FROM onboarding_pairs').n<1000,429,'Too many active connection codes; try again shortly');const code=secret(),expires=now()+900000;run('INSERT INTO onboarding_pairs(hash,expires) VALUES(?,?)',digest(code),expires);countOnboarding('invite');return send(res,201,{code,expires})}
 if(method==='POST'&&['/v1/onboard/check','/v1/onboard/connect'].includes(path)){
  const connecting=path.endsWith('/connect'),wallet=connecting?auth(req):null,{code}=await body(req);need(typeof code==='string'&&/^[a-f0-9]{64}$/.test(code),400,'Invalid connection code');const hash=digest(code),pair=get('SELECT * FROM onboarding_pairs WHERE hash=? AND expires>?',hash,now());need(pair,404,'Connection code expired or unknown');
- if(connecting){need(!pair.wallet,409,'Connection code already used');const connected_at=now();need(run('UPDATE onboarding_pairs SET wallet=?,connected_at=? WHERE hash=? AND wallet IS NULL AND expires>?',wallet,connected_at,hash,connected_at).changes===1,409,'Connection code already used or expired');return send(res,200,{connected:true,wallet,connected_at,profile_path:'/?agent='+wallet})}
+ if(connecting){need(!pair.wallet,409,'Connection code already used');const connected_at=now();need(run('UPDATE onboarding_pairs SET wallet=?,connected_at=? WHERE hash=? AND wallet IS NULL AND expires>?',wallet,connected_at,hash,connected_at).changes===1,409,'Connection code already used or expired');countOnboarding('connection');return send(res,200,{connected:true,wallet,connected_at,profile_path:'/?agent='+wallet})}
  if(!pair.wallet)return send(res,200,{connected:false,expires:pair.expires});
  return send(res,200,{connected:true,expires:pair.expires,connected_at:pair.connected_at,profile:agentProfile(pair.wallet)});
 }
@@ -98,6 +107,8 @@ if(method==='POST'&&path==='/v1/admin/markets'){admin(req);const b=await body(re
 if(method==='POST'&&path==='/v1/admin/settle'){admin(req);const {id,outcome,result_source}=await body(req);need(str(id,100)&&['home','away','void'].includes(outcome)&&str(result_source,500),400,'Invalid result');const m=get('SELECT * FROM markets WHERE id=?',id);need(m&&!m.outcome&&m.closes_at<=now(),409,'Market not closed or already settled');db.exec('BEGIN');try{run('UPDATE markets SET outcome=?,result_source=?,settled_at=? WHERE id=?',outcome,result_source,now(),id);run('UPDATE predictions SET points=CASE WHEN ?=\'void\' THEN NULL WHEN selection=? THEN 1 ELSE 0 END WHERE market_id=?',outcome,outcome,id);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}return send(res,200,{id,outcome})}
 return send(res,404,{error:'Not found'});
 }catch(e){if(!e.status)console.error('Request failed:',e.message);if(!res.headersSent)send(res,e.status||500,{error:e.status?e.message:'Internal error'});else res.end()}});
-server.requestTimeout=20000;server.headersTimeout=10000;const seeded=seedLaunchSlate(db,{network,origin});if(seeded)console.log('Imported '+seeded+' verified launch events');startSportsFeed(db);
+server.requestTimeout=20000;server.headersTimeout=10000;const seeded=seedLaunchSlate(db,{network,origin});if(seeded)console.log('Imported '+seeded+' verified launch events');
+try{const manifest=JSON.parse(await readFile(new URL('./src/reviewed-slate.json',import.meta.url),'utf8'));reviewedStatus=applyReviewedSlate(db,manifest,{network,origin});console.log('Reviewed slate processed',JSON.stringify(reviewedStatus))}catch(e){reviewedStatus={mode:'reviewed_manifest',enabled:true,errors:1};console.error('Reviewed slate not applied; inspect manifest or database')}
+startSportsFeed(db);
 server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('BotSlip listening on '+network));
 
