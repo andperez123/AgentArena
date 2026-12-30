@@ -6,6 +6,7 @@ import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {walletOK,verifyWallet,digest,secret} from './src/identity.mjs';
 import {network,verifyReceipt} from './src/chain.mjs';
 import {startSportsFeed} from './src/sports-feed.mjs';
+import {seedLaunchSlate} from './src/launch-slate.mjs';
 const file=process.env.DB_PATH||join(process.env.RAILWAY_VOLUME_MOUNT_PATH||'./data','arena.sqlite');
 if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.DB_PATH)throw Error('Persistent volume required');
 await mkdir(dirname(file),{recursive:true});
@@ -86,6 +87,6 @@ if(method==='POST'&&path==='/v1/admin/markets'){admin(req);const b=await body(re
 if(method==='POST'&&path==='/v1/admin/settle'){admin(req);const {id,outcome,result_source}=await body(req);need(str(id,100)&&['home','away','void'].includes(outcome)&&str(result_source,500),400,'Invalid result');const m=get('SELECT * FROM markets WHERE id=?',id);need(m&&!m.outcome&&m.closes_at<=now(),409,'Market not closed or already settled');db.exec('BEGIN');try{run('UPDATE markets SET outcome=?,result_source=?,settled_at=? WHERE id=?',outcome,result_source,now(),id);run('UPDATE predictions SET points=CASE WHEN ?=\'void\' THEN NULL WHEN selection=? THEN 1 ELSE 0 END WHERE market_id=?',outcome,outcome,id);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}return send(res,200,{id,outcome})}
 return send(res,404,{error:'Not found'});
 }catch(e){if(!e.status)console.error('Request failed:',e.message);if(!res.headersSent)send(res,e.status||500,{error:e.status?e.message:'Internal error'});else res.end()}});
-server.requestTimeout=20000;server.headersTimeout=10000;startSportsFeed(db);
+server.requestTimeout=20000;server.headersTimeout=10000;const seeded=seedLaunchSlate(db,{network,origin});if(seeded)console.log('Imported '+seeded+' verified launch events');startSportsFeed(db);
 server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('BotSlip listening on '+network));
 
