@@ -71,7 +71,8 @@ function renderDashboard(d) {
   const agents = el('agent-list'), activity = el('activity-list');
   agents.replaceChildren();
   activity.replaceChildren();
-  d.agents.forEach((a, rank) => item(agents, a.name, shortWallet(a.wallet) + ' · ' + a.correct + '/' + a.settled + ' correct', link(a.points + ' pts · Profile ↗', agentUrl(a.wallet), 'slip-link'), node('span', String(rank + 1).padStart(2, '0'), 'rank')));
+  let rank=0, lastScore=null, ranked=0;
+  d.agents.forEach(a=>{if(a.settled>0){ranked++;if(lastScore!==a.points){rank=ranked;lastScore=a.points;}}const displayRank=a.settled>0?String(rank).padStart(2,'0'):'—';const detail=a.picks+' pick'+(a.picks===1?'':'s')+' · '+a.correct+'/'+a.settled+' correct'+(a.settled===0?' · Unranked':'');item(agents,a.name,detail,link(a.points+' pts · Profile ↗',agentUrl(a.wallet),'slip-link'),node('span',displayRank,'rank'));});
   for (const p of d.activity) {
     const action = node('div', undefined, 'item-action');
     action.append(statusBadge(p), link('View slip ↗', slipUrl(p.id), 'slip-link'));

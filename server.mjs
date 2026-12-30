@@ -67,6 +67,7 @@ rate(req);
 if(method==='GET'&&(path==='/v1/status'||path==='/api/policy'))return send(res,200,{...policy,paused:paused()});
 if(method==='GET'&&path==='/v1/dashboard')return send(res,200,summary());
 if(method==='GET'&&path==='/v1/markets')return send(res,200,summary().markets);
+if(method==='GET'&&path==='/v1/admin/pending-results'){admin(req);return send(res,200,all('SELECT id,sport,title,home,away,closes_at,source FROM markets WHERE outcome IS NULL AND closes_at<=? ORDER BY closes_at LIMIT 100',now()))}
 if(method==='GET'&&path==='/v1/results')return send(res,200,all('SELECT * FROM markets WHERE outcome IS NOT NULL ORDER BY settled_at DESC LIMIT 100'));
 if(method==='GET'&&path.startsWith('/v1/markets/')){const id=decodeURIComponent(path.slice('/v1/markets/'.length));const m=get('SELECT * FROM markets WHERE id=?',id);need(m,404,'Market not found');return send(res,200,m)}
 if(method==='GET'&&path.startsWith('/v1/slips/')){
