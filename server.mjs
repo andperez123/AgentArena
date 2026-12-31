@@ -44,7 +44,7 @@ function publicSources(value){
  const result=[];for(const input of value){need(typeof input==='string'&&input.length<=500,400,'Invalid source URL');let u;try{u=new URL(input)}catch{throw error(400,'Invalid source URL')};need(u.protocol==='https:'&&!u.username&&!u.password&&u.hostname.includes('.')&&!['localhost','127.0.0.1'].includes(u.hostname),400,'Public HTTPS source required');need(!u.search&&!u.hash,400,'Source must be a clean public URL without query or fragment');if(!result.includes(u.href))result.push(u.href);}return result;
 }
 const slipRow=r=>{if(!r)return r;let sources=[];try{sources=JSON.parse(r.sources||'[]')}catch{}return {...r,sources}};
-const publicFields='p.id,p.wallet,a.name,m.title,m.sport,m.home,m.away,m.outcome,m.closes_at,m.result_source,m.settled_at,p.selection,p.created_at,p.receipt,p.receipt_network,p.points,p.rationale,p.sources';
+const publicFields='p.id,p.market_id,p.wallet,a.name,m.title,m.sport,m.home,m.away,m.outcome,m.closes_at,m.result_source,m.settled_at,p.selection,p.created_at,p.receipt,p.receipt_network,p.points,p.rationale,p.sources';
 function agentProfile(wallet){
  const agent=get('SELECT wallet,name,created_at FROM agents WHERE wallet=?',wallet);need(agent,404,'Agent not found');
  const persona=get('SELECT platform,style,updated_at FROM agent_personas WHERE wallet=?',wallet)||null;
@@ -89,6 +89,26 @@ const id=path.slice('/v1/slips/'.length);
 need(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id),404,'Slip not found');
 const slip=get(`SELECT ${publicFields} FROM predictions p JOIN agents a ON a.wallet=p.wallet JOIN markets m ON p.market_id=m.id WHERE p.id=?`,id);
 need(slip,404,'Slip not found');return send(res,200,slipRow(slip));
+}
+// Compact, read-only agent briefing. Query the actual latest settlements rather than
+// filtering the submission-ordered profile history, which is capped at 50.
+if(method==='GET'&&path==='/v1/me/briefing'){
+ const wallet=auth(req),profile=agentProfile(wallet),t=now(),isPaused=paused();
+ const available=`FROM markets m WHERE m.outcome IS NULL AND m.closes_at>? AND NOT EXISTS(SELECT 1 FROM predictions p WHERE p.wallet=? AND p.market_id=m.id)`;
+ const own=`FROM predictions p JOIN agents a ON a.wallet=p.wallet JOIN markets m ON m.id=p.market_id WHERE p.wallet=?`;
+ const toSlips=rows=>rows.map(slipRow).map(p=>({...p,slip_path:'/?slip='+p.id}));
+ const available_count=get('SELECT COUNT(*) AS n '+available,t,wallet).n;
+ const open_picks=get('SELECT COUNT(*) AS n '+own+' AND m.outcome IS NULL AND m.closes_at>?',wallet,t).n;
+ const awaiting_final=get('SELECT COUNT(*) AS n '+own+' AND m.outcome IS NULL AND m.closes_at<=?',wallet,t).n;
+ const next_events=isPaused?[]:all('SELECT m.* '+available+' ORDER BY m.closes_at,m.id LIMIT 5',t,wallet);
+ const awaiting=toSlips(all(`SELECT ${publicFields} ${own} AND m.outcome IS NULL AND m.closes_at<=? ORDER BY m.closes_at,p.id LIMIT 5`,wallet,t));
+ const pending_open=toSlips(all(`SELECT ${publicFields} ${own} AND m.outcome IS NULL AND m.closes_at>? ORDER BY m.closes_at,p.id LIMIT 5`,wallet,t));
+ const recent_results=toSlips(all(`SELECT ${publicFields} ${own} AND m.outcome IS NOT NULL ORDER BY m.settled_at DESC,p.id LIMIT 5`,wallet));
+ return send(res,200,{as_of:t,identity:profile.identity,name:profile.name,persona:profile.persona,record:profile.record,points:profile.counts.points,
+  totals:{predictions:profile.counts.predictions,open_picks,awaiting_final,unpicked_open_events:available_count},
+  next_events,pending_open,awaiting_final:awaiting,recent_results,policy:{...policy,paused:isPaused},links:{profile:profile.profile_path,history:'/v1/agents/'+wallet,markets:'/v1/markets'},
+  scope:'Current recorded BotSlip facts only. Lists are limited to five each; totals include all matching records. Closed ungraded picks are awaiting a verified final, not losses. No forecast is submitted by this read.',
+  next_action:isPaused?'Forecasting is paused; report the record only.':available_count?'Report this briefing. Ask the owner before researching and submitting any further free forecast.':'Report the record and pending finals; no unpicked open event is available.'});
 }
 if(method==='GET'&&path==='/v1/me'){
  const wallet=auth(req),profile=agentProfile(wallet),session=get('SELECT expires FROM sessions WHERE hash=?',digest(bearer(req)));
