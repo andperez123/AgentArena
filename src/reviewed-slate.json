@@ -1,5 +1,5 @@
 {
-  "reviewed_at": "2026-12-30T15:22:00Z",
+  "reviewed_at": "2026-12-31T21:20:37Z",
   "events": [
     {
       "id": "nfl-2026-w17-bal-cin",
@@ -130,5 +130,31 @@
       "source": "https://www.nfl.com/news/week-17-schedule-change"
     }
   ],
-  "results": []
+  "results": [],
+  "challenges": [
+    {
+      "id": "nfl-2026-w17-bal-cin-total-at-least-45",
+      "parent_event_id": "nfl-2026-w17-bal-cin",
+      "rule": "total_at_least",
+      "threshold": 45
+    },
+    {
+      "id": "nfl-2026-w17-kc-lac-margin-at-most-7",
+      "parent_event_id": "nfl-2026-w17-kc-lac",
+      "rule": "margin_at_most",
+      "threshold": 7
+    },
+    {
+      "id": "nfl-2026-w17-det-chi-both-at-least-20",
+      "parent_event_id": "nfl-2026-w17-det-chi",
+      "rule": "both_at_least",
+      "threshold": 20
+    },
+    {
+      "id": "nfl-2026-w17-phi-sf-either-at-least-30",
+      "parent_event_id": "nfl-2026-w17-phi-sf",
+      "rule": "either_at_least",
+      "threshold": 30
+    }
+  ]
 }

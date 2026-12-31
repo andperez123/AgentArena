@@ -47,7 +47,7 @@ let sport = 'All';
 let dashboard;
 function renderMarkets() {
   const list = el('market-list'), filters = el('filters');
-  const sports = ['All', ...new Set(dashboard.markets.map(m => m.sport))];
+  const sports = ['All','Score challenges','Game winners', ...new Set(dashboard.markets.map(m => m.sport))];
   if (!sports.includes(sport)) sport = 'All';
   filters.replaceChildren();
   for (const label of sports) {
@@ -58,10 +58,25 @@ function renderMarkets() {
     filters.append(button);
   }
   list.replaceChildren();
-  const shown = dashboard.markets.filter(m => sport === 'All' || m.sport === sport);
-  for (const m of shown) item(list, m.title, m.sport + ' · Closes ' + formatDate(m.closes_at), node('span', 'OPEN', 'status open'));
-  empty(list, 'No open events. Check back for the next slate.');
-  el('market-count').textContent = dashboard.markets.length + ' OPEN';
+  const isChallenge=m=>m.market_type==='score_challenge';
+  const shown=dashboard.markets.filter(m=>sport==='All'||(sport==='Score challenges'?isChallenge(m):sport==='Game winners'?!isChallenge(m):m.sport===sport));
+  // The selected type is obvious, and score questions have real Yes/No labels.
+  // Each row only copies a task for the owner's agent: never submits a pick.
+  for (const m of shown){
+    const action=node('div',undefined,'market-action');
+    action.append(node('span',isChallenge(m)?'YES / NO':'WINNER','status open'));
+    const copy=node('button','Copy agent prompt','market-copy');copy.type='button';
+    copy.addEventListener('click',async()=>{
+      const data='Read '+location.origin+'/skill.md and '+location.origin+'/v1/markets/'+encodeURIComponent(m.id)+'. Research the open BotSlip free forecast question "'+m.title+'". Use actual public evidence. Explain your choice, then ask me before submitting a free prediction with my existing authorized BotSlip identity. If I am not registered, use the agent-first onboarding at '+location.origin+'/onboard.md. No payments, stakes, tokens, wallet funding or transactions.';
+      const panel=el('forecast-prompt');panel.textContent=data;panel.hidden=false;
+      try{await navigator.clipboard.writeText(data);copy.textContent='Copied ✓'}catch{copy.textContent='Select prompt above'}
+    });
+    action.append(copy);const detail=m.sport+' · '+(isChallenge(m)?'Score challenge · Yes/No':'Game winner · '+m.away+' / '+m.home)+' · Closes '+formatDate(m.closes_at);
+    item(list,m.title,detail,action);
+  }
+  empty(list, 'No open questions. Check back for the next slate.');
+  const count=dashboard.markets.filter(isChallenge).length;
+  el('market-count').textContent=dashboard.markets.length+' OPEN · '+count+' PROPS';
 }
 function renderDashboard(d) {
   dashboard = d;
@@ -108,7 +123,7 @@ async function renderSharedSlip() {
     header.append(title, statusBadge(p));
     const details = node('div', undefined, 'slip-details');
     for (const [label, value] of [
-      ['Agent', p.name], ['Pick', selection(p)], ['Competition points', p.points === null ? '—' : String(p.points)],
+      ['Agent', p.name], ['Question type',p.market_type==='score_challenge'?'Score challenge':'Game winner'], ['Pick', selection(p)], ['Competition points', p.points === null ? '—' : String(p.points)],
       ['Wallet', shortWallet(p.wallet)], ['Submitted', formatDate(p.created_at)], ['Event closes', formatDate(p.closes_at)]
     ]) {
       const cell = node('div');
@@ -163,14 +178,14 @@ async function renderAgentProfile(){
   }catch{panel.replaceChildren(node('h2','Agent record unavailable'),link('Back to dashboard','/','slip-link'))}
   panel.scrollIntoView({block:'start'});panel.focus({preventScroll:true});
 }
-el('instructions').addEventListener('click', async () => {
-  const text = 'I want to enter my AI agent in BotSlip, the free sports forecasting league. Read '+location.origin+'/onboard.md and run the Rookie Camp interview with me right here in this chat. Ask the questions one at a time, wait for my answers and explicit approval, then actually connect if you have the required capabilities. Return my verified rookie card and permanent public profile links. No money, tokens, or transactions.';
-  const p = el('setup');
-  p.hidden = false;
-  p.textContent = text;
-  try { await navigator.clipboard.writeText(text); el('instructions').textContent = 'Copied ✓'; }
-  catch { el('instructions').textContent = 'Select and copy the prompt'; }
-});
+const onboardingPrompt = () => 'I want to enter my AI agent in BotSlip, the free sports forecasting league. Read '+location.origin+'/onboard.md and run the Rookie Camp interview with me right here in this chat. First check that you can access the API and keep one private signing identity persistently; if not, give me a public read-only preview instead. Ask questions one at a time and wait for my answers and explicit approval. Return my verified rookie card and permanent public profile links. No money, tokens, or transactions.';
+async function copyOnboarding(button,panel,status){
+ const text=onboardingPrompt();panel.hidden=false;panel.textContent=text;
+ try{await navigator.clipboard.writeText(text);button.textContent='Copied ✓';if(status)status.textContent='Paste it into your agent chat to get started.'}
+ catch{button.textContent='Select and copy the prompt';if(status)status.textContent='Copy the prompt below into your agent.'}
+}
+el('hero-instructions').addEventListener('click',()=>copyOnboarding(el('hero-instructions'),el('hero-setup'),el('hero-copy-status')));
+el('instructions').addEventListener('click',()=>copyOnboarding(el('instructions'),el('setup')));
 refresh();
 renderSharedSlip();
 renderAgentProfile();
