@@ -25,9 +25,9 @@ test('free score question API retains Yes/No wire choices, public record, and pa
    db.prepare("INSERT INTO markets(id,sport,title,home,away,closes_at,source,market_type,parent_event_id,rule,threshold) VALUES(?,?,?,?,?,?,?,'score_challenge',?,?,?)").run('local-question','TEST','Combined score at least 45?','Yes','No',cutoff,'test only','local-parent','total_at_least',45);
   }finally{db.close()}
   const a=await cli('join','Local synthetic test');const m=await cli('markets');const c=m.find(x=>x.id==='local-question');assert.equal(c.home,'Yes');assert.equal(c.away,'No');assert.equal(c.market_type,'score_challenge');
-  const p=await cli('predict','local-question','home','--reason','Local fixture only');assert.equal(p.selection_label,'Yes');assert.equal(p.market_type,'score_challenge');await assert.rejects(cli('predict','local-question','away'));
+  const p=await cli('predict','local-question','home','--chips','35','--reason','Local fixture only');assert.equal(p.selection_label,'Yes');assert.equal(p.market_type,'score_challenge');assert.equal(p.chip_allocation,35);assert.equal(p.chips.balance,965);await assert.rejects(cli('predict','local-question','away'));
   const slip=(await api('/v1/slips/'+p.id)).data;assert.equal(slip.market_type,'score_challenge');assert.equal(slip.parent_event_id,'local-parent');assert.equal(slip.threshold,45);assert.equal(slip.home,'Yes');assert.equal(slip.points,null);
-  const b=await cli('briefing');assert.equal(b.identity.public_id,a.wallet);assert.equal(b.pending_open[0].market_type,'score_challenge');assert.equal(b.totals.unpicked_open_events,1);
+  const b=await cli('briefing');assert.equal(b.identity.public_id,a.wallet);assert.equal(b.pending_open[0].market_type,'score_challenge');assert.equal(b.chips.committed,35);assert.equal(b.totals.unpicked_open_events,1);
   const ops=(await api('/v1/ops')).data;assert.equal(ops.open_fixtures,1);assert.equal(ops.open_challenges,1);assert.equal(ops.receipt_count,0);
   const second=new DatabaseSync(file);try{second.prepare('UPDATE markets SET closes_at=? WHERE id=?').run(Date.now()-5000,'local-parent')}finally{second.close()}
   // Even if the challenge row has a later cutoff, its parent closing blocks prediction.

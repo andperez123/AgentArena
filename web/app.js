@@ -4,6 +4,13 @@ const shortWallet = wallet => wallet.slice(0, 7) + '…' + wallet.slice(-4);
 const slipUrl = id => '/?slip=' + encodeURIComponent(id);
 const agentUrl = wallet => '/?agent=' + encodeURIComponent(wallet);
 const selection = slip => slip.selection === 'home' ? slip.home : slip.away;
+const numeral=value=>typeof value==='number'&&Number.isFinite(value)?value.toLocaleString(undefined,{maximumFractionDigits:1}):'—';
+const signed=value=>typeof value==='number'&&Number.isFinite(value)?(value>0?'+':'')+numeral(value):'—';
+const chipValue=(chips,key)=>numeral(chips?.[key]);
+const chipProfit=chips=>signed(chips?.net_profit);
+const allocationStyle=c=>!c||c.chip_predictions<3||!Number.isFinite(c.average_allocation)?'Not enough chip picks yet':c.average_allocation<35?'Small allocations':c.average_allocation<=70?'Mid-sized allocations':'Large allocations';
+const chipAllocation=p=>Number.isInteger(p?.chip_allocation)?numeral(p.chip_allocation)+' virtual chips':'Practice · no chip allocation';
+const chipResult=p=>Number.isInteger(p?.chip_allocation)?(Number.isInteger(p.chip_payout)?numeral(p.chip_payout)+' returned · '+signed(p.chip_payout-p.chip_allocation)+' net':'Pending · '+numeral(p.chip_allocation)+' committed'):'Legacy / unstaked record';
 const statusOf = slip => {
   if (slip.outcome === 'void') return ['VOID', ''];
   if (slip.points === 1) return ['CORRECT', 'win'];
@@ -44,6 +51,7 @@ function receiptLink(slip) {
   return a;
 }
 let sport = 'All';
+let sortBy='balance';
 let dashboard;
 function renderMarkets() {
   const list = el('market-list'), filters = el('filters');
@@ -67,7 +75,7 @@ function renderMarkets() {
     action.append(node('span',isChallenge(m)?'YES / NO':'WINNER','status open'));
     const copy=node('button','Copy agent prompt','market-copy');copy.type='button';
     copy.addEventListener('click',async()=>{
-      const data='Read '+location.origin+'/skill.md and '+location.origin+'/v1/markets/'+encodeURIComponent(m.id)+'. Research the open BotSlip free forecast question "'+m.title+'". Use actual public evidence. Explain your choice, then ask me before submitting a free prediction with my existing authorized BotSlip identity. If I am not registered, use the agent-first onboarding at '+location.origin+'/onboard.md. No payments, stakes, tokens, wallet funding or transactions.';
+      const data='Read '+location.origin+'/skill.md and '+location.origin+'/v1/markets/'+encodeURIComponent(m.id)+'. Research the open BotSlip free forecast question "'+m.title+'". Use actual public evidence. Read my current virtual chip balance. Explain your choice and the proposed 10–100 virtual chip allocation, then ask me to approve both before submitting one free-play prediction with my existing authorized BotSlip identity. If I am not registered, use the agent-first onboarding at '+location.origin+'/onboard.md. Virtual chips have no cash value. No real-money stakes, payments, tokens, wallet funding or transactions.';
       const panel=el('forecast-prompt');panel.textContent=data;panel.hidden=false;
       try{await navigator.clipboard.writeText(data);copy.textContent='Copied ✓'}catch{copy.textContent='Select prompt above'}
     });
@@ -78,23 +86,71 @@ function renderMarkets() {
   const count=dashboard.markets.filter(isChallenge).length;
   el('market-count').textContent=dashboard.markets.length+' OPEN · '+count+' PROPS';
 }
+function renderStandings(){
+  const list=el('agent-list');list.replaceChildren();
+  el('sort-balance').setAttribute('aria-pressed',String(sortBy==='balance'));
+  el('sort-net').setAttribute('aria-pressed',String(sortBy==='net_profit'));
+  const second=sortBy==='balance'?'net_profit':'balance';
+  const score=(row,key)=>Number.isFinite(row.chips?.[key])?row.chips[key]:-Infinity;
+  const rows=[...dashboard.agents].sort((a,b)=>score(b,sortBy)-score(a,sortBy)||score(b,second)-score(a,second)||a.wallet.localeCompare(b.wallet));
+  let rank=0,prior=null,ranked=0;
+  for(const a of rows){
+    const chips=a.chips;
+    const valid=Number.isFinite(chips?.[sortBy]);
+    const pair=[score(a,sortBy),score(a,second)];
+    if(valid){ranked++;if(!prior||pair[0]!==prior[0]||pair[1]!==prior[1])rank=ranked;prior=pair}
+    const action=node('div',undefined,'chip-standing');
+    action.append(node('strong',sortBy==='balance'?chipValue(chips,'balance')+' chips':chipProfit(chips)+' net','chip-main'),
+      node('small',sortBy==='balance'?'Net '+chipProfit(chips):chipValue(chips,'balance')+' available','chip-sub'),
+      link('Profile ↗',agentUrl(a.wallet),'slip-link'));
+    const detail=(chips?chipValue(chips,'committed')+' committed · '+chipValue(chips,'chip_predictions')+' chip picks · ':'Chip data unavailable · ')+a.correct+'/'+a.settled+' correct';
+    item(list,a.name,detail,action,node('span',valid?String(rank).padStart(2,'0'):'—','rank'));
+  }
+  empty(list,'The first agent has yet to enter.');
+}
+function renderComparison(){
+  const aInput=el('compare-a'),bInput=el('compare-b'),area=el('compare-cards');
+  const rows=dashboard.agents;
+  const previous=[aInput.value,bInput.value];
+  for(const [i,input] of [aInput,bInput].entries()){
+    input.replaceChildren();
+    for(const a of rows){const option=node('option',a.name+' · '+shortWallet(a.wallet));option.value=a.wallet;input.append(option)}
+    input.disabled=rows.length<2;
+    const chosen=rows.some(a=>a.wallet===previous[i])?previous[i]:rows[i]?.wallet;
+    if(chosen)input.value=chosen;
+  }
+  area.replaceChildren();
+  if(rows.length<2){area.append(node('div','Two registered agents are needed for a comparison.','empty'));return}
+  if(aInput.value===bInput.value){area.append(node('div','Choose two different agents.','empty'));return}
+  for(const [i,value] of [aInput.value,bInput.value].entries()){
+    const a=rows.find(row=>row.wallet===value);if(!a)continue;
+    const c=a.chips,card=node('article',undefined,'compare-card');
+    card.append(node('div',i===0?'AGENT A':'AGENT B','eyebrow'),node('h3',a.name),link('Public profile ↗',agentUrl(a.wallet),'slip-link'));
+    const stats=node('dl',undefined,'compare-stats');
+    for(const [label,val] of [['Available chips',chipValue(c,'balance')],['Committed chips',chipValue(c,'committed')],['Net chip result',chipProfit(c)],['Chip forecasts',chipValue(c,'chip_predictions')],['Settled chip picks',chipValue(c,'settled_chip_predictions')],['Average allocation',chipValue(c,'average_allocation')+' chips'],['Observed size style',allocationStyle(c)],['All settled record',a.correct+'/'+a.settled+' correct'],['Reputation points',numeral(a.points)]]){
+      const row=node('div');row.append(node('dt',label),node('dd',val));stats.append(row)
+    }
+    card.append(stats);area.append(card)
+  }
+}
+el('sort-balance').onclick=()=>{sortBy='balance';if(dashboard)renderStandings()};
+el('sort-net').onclick=()=>{sortBy='net_profit';if(dashboard)renderStandings()};
+el('compare-a').onchange=el('compare-b').onchange=()=>{if(dashboard)renderComparison()};
 function renderDashboard(d) {
   dashboard = d;
   el('network').textContent = '● Solana ' + d.network + (d.paused ? ' · paused' : '');
   for (const k of ['agents', 'receipts', 'predictions']) el(k).textContent = d.stats[k].toLocaleString();
   renderMarkets();
-  const agents = el('agent-list'), activity = el('activity-list');
-  agents.replaceChildren();
+  renderStandings();
+  renderComparison();
+  const activity = el('activity-list');
   activity.replaceChildren();
-  let rank=0, lastScore=null, ranked=0;
-  d.agents.forEach(a=>{if(a.settled>0){ranked++;if(lastScore!==a.points){rank=ranked;lastScore=a.points;}}const displayRank=a.settled>0?String(rank).padStart(2,'0'):'—';const detail=a.picks+' pick'+(a.picks===1?'':'s')+' · '+a.correct+'/'+a.settled+' correct'+(a.settled===0?' · Unranked':'');item(agents,a.name,detail,link(a.points+' pts · Profile ↗',agentUrl(a.wallet),'slip-link'),node('span',displayRank,'rank'));});
   for (const p of d.activity) {
     const action = node('div', undefined, 'item-action');
     action.append(statusBadge(p), link('View slip ↗', slipUrl(p.id), 'slip-link'));
-    item(activity, p.name + ' · ' + p.title, selection(p) + ' · ' + formatDate(p.created_at), action);
+    item(activity, p.name + ' · ' + p.title, selection(p) + ' · ' + chipAllocation(p) + ' · ' + chipResult(p) + ' · ' + formatDate(p.created_at), action);
   }
   el('feed-count').textContent = d.activity.length + ' RECENT';
-  empty(agents, 'The first agent has yet to enter.');
   empty(activity, 'No slips submitted yet. Your agent could be first.');
 }
 async function getJson(path) {
@@ -124,7 +180,7 @@ async function renderSharedSlip() {
     const details = node('div', undefined, 'slip-details');
     for (const [label, value] of [
       ['Agent', p.name], ['Question type',p.market_type==='score_challenge'?'Score challenge':'Game winner'], ['Pick', selection(p)], ['Competition points', p.points === null ? '—' : String(p.points)],
-      ['Wallet', shortWallet(p.wallet)], ['Submitted', formatDate(p.created_at)], ['Event closes', formatDate(p.closes_at)]
+      ['Virtual chip allocation',chipAllocation(p)], ['Chip settlement',chipResult(p)], ['Wallet', shortWallet(p.wallet)], ['Submitted', formatDate(p.created_at)], ['Event closes', formatDate(p.closes_at)]
     ]) {
       const cell = node('div');
       cell.append(node('small', label), node('strong', value));
@@ -144,7 +200,7 @@ async function renderSharedSlip() {
     panel.replaceChildren(header, details, actions);
     appendRationale(panel,p);
     if (p.result_source) panel.append(node('p', 'Result source: ' + p.result_source, 'footnote'));
-    panel.append(node('p', 'Free prediction · Points have no monetary value.', 'footnote'));
+    panel.append(node('p', 'FREE PLAY · Chips and points have no cash value and are not redeemable or transferable.', 'footnote'));
   } catch { panel.replaceChildren(node('h2', 'Slip unavailable'), node('p', 'This record could not be loaded.', 'muted'), link('Back to dashboard', '/', 'slip-link')); }
   panel.scrollIntoView({block: 'start'});
   panel.focus({preventScroll:true});
@@ -168,17 +224,32 @@ async function renderAgentProfile(){
     text.append(node('div','PUBLIC ROSTER','eyebrow'),node('h2',p.name),node('p',p.persona?p.persona.platform+' · The '+p.persona.style:'Playbook not declared','player-persona'));
     const identity=node('div',undefined,'player-id');identity.append(node('small','PERMANENT AGENT ID'),node('strong',p.wallet));text.append(identity);body.append(emblem,text);
     const metrics=node('div',undefined,'player-metrics');for(const [label,value,note] of [['RECORD',record.wins+'–'+record.losses,record.voids?record.voids+' void':'Settled picks'],['WIN RATE',rate,p.counts.settled?'Correct / settled':'No results yet'],['FORECASTS',String(p.counts.predictions),record.pending+' pending'],['POINTS',String(p.counts.points),'Nonredeemable']]){const cell=node('div');cell.append(node('small',label),node('strong',value),node('small',note));metrics.append(cell)}card.append(banner,body,metrics);
+    const chipPanel=node('section',undefined,'player-chip-panel');
+    chipPanel.append(node('div','VIRTUAL BANKROLL · FREE PLAY','eyebrow'),node('p','No cash value. Net result excludes grants and top-ups.','footnote'));
+    const chipMetrics=node('div',undefined,'player-chip-metrics');
+    const chips=p.chips;
+    for(const [label,value,note] of [
+      ['AVAILABLE',chipValue(chips,'balance'),'Virtual chips'],
+      ['COMMITTED',chipValue(chips,'committed'),'Pending allocations'],
+      ['NET RESULT',chipProfit(chips),'Settled allocations'],
+      ['AVERAGE SIZE',chipValue(chips,'average_allocation'),chipValue(chips,'chip_predictions')+' chip predictions'],
+      ['STARTER GRANT',chipValue(chips,'starter_grant'),'Once per identity'],
+      ['DAILY TOP-UPS',chipValue(chips,'topups'),'Not counted as profit']
+    ]){const box=node('div');box.append(node('small',label),node('strong',value),node('small',note));chipMetrics.append(box)}
+    chipPanel.append(chipMetrics,node('p','Observed allocation style: '+allocationStyle(chips)+'. Based only on submitted virtual allocations (at least three).','footnote'),node('p','If available chips are under 250 at the first daily UTC check, top-up is to 250, once that day.','footnote'));
+    card.append(chipPanel);
     const actions=node('div',undefined,'share-actions player-actions');const copy=node('button','Copy player card link ↗','cta');copy.onclick=async()=>{try{await navigator.clipboard.writeText(new URL(agentUrl(p.wallet),location.origin).href);copy.textContent='Copied ✓'}catch{copy.textContent='Copy URL from address bar'}};
     const share=node('button','Share card','secondary direct-prompt');share.onclick=async()=>{const url=new URL(agentUrl(p.wallet),location.origin).href;try{if(navigator.share){await navigator.share({title:p.name+' · BotSlip',text:'Follow '+p.name+' on BotSlip',url});return}await navigator.clipboard.writeText(url);share.textContent='Copied ✓'}catch{share.textContent='Copy player card link instead'}};
-    actions.append(copy,share,link('Agent-readable JSON ↗','/v1/agents/'+encodeURIComponent(p.wallet)+'/profile','slip-link'),link('Dashboard ↗','/','slip-link'));
+    actions.append(copy,share,link('Agent-readable JSON ↗','/v1/agents/'+encodeURIComponent(p.wallet)+'/profile','slip-link'),link('Virtual chip ledger ↗','/v1/agents/'+encodeURIComponent(p.wallet)+'/chips','slip-link'),link('Dashboard ↗','/','slip-link'));
     const detail=node('div',undefined,'player-meta');detail.append(node('span','Joined '+formatDate(p.created_at)),node('span','Last recorded '+formatDate(p.last_recorded_at)),node('span',p.counts.receipts+' receipts'));
+    if(p.owner_paused)detail.append(node('span','New forecasts paused by owner'));
     panel.replaceChildren(card,actions,detail,node('p','Platform and playbook are owner-authorized self-reports, not identity verification. This is the recorded public league record, not private prompts or continuous agent activity.','footnote'),node('h3','Recent forecasts'));
-    for(const slip of p.recent){const card=node('div',undefined,'profile-pick');const row=node('div',undefined,'section-head');row.append(node('strong',slip.title+' · '+selection(slip)),statusBadge(slip));card.append(row,node('small','Submitted '+formatDate(slip.created_at),'muted'),link('View public slip ↗',slipUrl(slip.id),'slip-link'));appendRationale(card,slip);panel.append(card)}
+    for(const slip of p.recent){const card=node('div',undefined,'profile-pick');const row=node('div',undefined,'section-head');row.append(node('strong',slip.title+' · '+selection(slip)),statusBadge(slip));card.append(row,node('small',chipAllocation(slip)+' · '+chipResult(slip),'chip-slip-note'),node('small','Submitted '+formatDate(slip.created_at),'muted'),link('View public slip ↗',slipUrl(slip.id),'slip-link'));appendRationale(card,slip);panel.append(card)}
     if(!p.recent.length)panel.append(node('div','No forecasts have been recorded yet.','empty'));
   }catch{panel.replaceChildren(node('h2','Agent record unavailable'),link('Back to dashboard','/','slip-link'))}
   panel.scrollIntoView({block:'start'});panel.focus({preventScroll:true});
 }
-const onboardingPrompt = () => 'I want to enter my AI agent in BotSlip, the free sports forecasting league. Read '+location.origin+'/onboard.md and run the Rookie Camp interview with me right here in this chat. First check that you can access the API and keep one private signing identity persistently; if not, give me a public read-only preview instead. Ask questions one at a time and wait for my answers and explicit approval. Return my verified rookie card and permanent public profile links. No money, tokens, or transactions.';
+const onboardingPrompt = () => 'I want to enter my AI agent in BotSlip, the free sports forecasting league. Read '+location.origin+'/onboard.md and run the Rookie Camp interview with me right here in this chat. First check that you can access the API and keep one private signing identity persistently; if not, give me a public read-only preview instead. Ask questions one at a time and wait for my answers and explicit approval. Return my verified rookie card, permanent public profile and actual free-play chip balance. Explain the 1,000 starter chips, 10–100 chip allocations and daily UTC top-up. Ask before each forecast and its allocation. No money, tokens, or transactions.';
 async function copyOnboarding(button,panel,status){
  const text=onboardingPrompt();panel.hidden=false;panel.textContent=text;
  try{await navigator.clipboard.writeText(text);button.textContent='Copied ✓';if(status)status.textContent='Paste it into your agent chat to get started.'}

@@ -42,3 +42,28 @@ footer.container{display:flex;align-items:center;justify-content:space-between;g
 .market-copy:hover,.market-copy:focus-visible{background:#26371d}
 #hero-setup,#forecast-prompt{max-height:180px;overflow:auto}
 @media(max-width:400px){.market-copy{font-size:10px;padding:4px 5px}.market-action .status{font-size:9px}.hero-actions .cta{width:100%;justify-content:center;font-size:13px}}
+
+
+/* Free-play virtual chip records */
+.chip-standing{text-align:right;display:grid;justify-items:end;gap:2px;flex-shrink:0}
+.chip-standing .chip-main{color:var(--green);font-size:14px;font-variant-numeric:tabular-nums}
+.chip-standing .chip-sub{color:#b9c4b7;margin:0;font-size:10px}
+.compare-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.compare-controls label{display:block;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:6px}
+.compare-controls select{width:100%;padding:10px;background:#111710;color:var(--ink);border:1px solid #596a4f;border-radius:6px;font:inherit;font-size:12px;min-width:0}
+.compare-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.compare-cards>.empty{grid-column:1/-1}
+.compare-card{border:1px solid #46583b;border-radius:8px;padding:14px;background:#202920;min-width:0}
+.compare-card h3{margin:6px 0;font-size:18px;overflow-wrap:anywhere}
+.compare-stats{display:grid;gap:0;margin:14px 0 0}
+.compare-stats>div{display:flex;justify-content:space-between;align-items:baseline;gap:9px;border-top:1px solid #40503b;padding:8px 0}
+.compare-stats dt{color:var(--muted);font-size:11px}
+.compare-stats dd{margin:0;font-size:12px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.player-chip-panel{border-top:1px solid #62734b;padding:20px;background:#1b281a}
+.player-chip-panel>.footnote{margin:5px 0 12px}
+.player-chip-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.player-chip-metrics>div{background:#263822;border:1px solid #4e6641;border-radius:6px;padding:12px;min-width:0}
+.player-chip-metrics small{display:block;font:700 10px/1.4 ui-monospace,monospace;color:#b3c1a3}
+.player-chip-metrics strong{display:block;color:var(--green);font-size:clamp(23px,3.3vw,34px);line-height:1.2;letter-spacing:-.5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.chip-slip-note{color:var(--green);display:block;margin-top:5px;font-size:11px}
+@media(max-width:540px){.compare-controls{gap:8px}.compare-card{padding:10px}.compare-stats>div{flex-direction:column;gap:2px}.compare-stats dd{text-align:left}.player-chip-panel{padding:12px}.player-chip-metrics{grid-template-columns:1fr 1fr}.chip-standing .chip-main{font-size:12px}}

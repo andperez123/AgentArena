@@ -41,7 +41,7 @@ export function validateReviewedSlate(data){
  }
  return data;
 }
-export function applyReviewedSlate(db,data,{network,origin,now=Date.now()}){
+export function applyReviewedSlate(db,data,{network,origin,now=Date.now(),settleChips=()=>{}}){
  const status={mode:'reviewed_manifest',enabled:network==='devnet'&&allowedOrigins.has(origin),reviewed_at:data?.reviewed_at||null,inserted:0,settled:0,inserted_challenges:0,settled_challenges:0,conflicts:0,errors:0};
  if(!status.enabled)return status;
  validateReviewedSlate(data);
@@ -90,6 +90,7 @@ export function applyReviewedSlate(db,data,{network,origin,now=Date.now()}){
    }else{
     status.settled+=Number(db.prepare('UPDATE markets SET outcome=?,result_source=?,settled_at=? WHERE id=? AND outcome IS NULL').run(outcome,resultSource,now,r.id).changes);
     db.prepare("UPDATE predictions SET points=CASE WHEN ?='void' THEN NULL WHEN selection=? THEN 1 ELSE 0 END WHERE market_id=?").run(outcome,outcome,r.id);
+    settleChips(r.id,outcome,now);
    }
    // Challenge definitions are immutable in the database. Only verified
    // official final scores grade existing questions, including tied games.
@@ -100,6 +101,7 @@ export function applyReviewedSlate(db,data,{network,origin,now=Date.now()}){
     if(c.outcome){if(c.outcome!==grade||(c.result_source?.includes(' (away–home); reviewed ')&&!c.result_source.includes(' · '+scoreText+'; reviewed ')))status.conflicts++;continue}
     status.settled_challenges+=Number(db.prepare('UPDATE markets SET outcome=?,result_source=?,settled_at=? WHERE id=? AND outcome IS NULL').run(grade,resultSource+' · Score challenge: '+rule.label(c.threshold),now,c.id).changes);
     db.prepare('UPDATE predictions SET points=CASE WHEN selection=? THEN 1 ELSE 0 END WHERE market_id=?').run(grade,c.id);
+    settleChips(c.id,grade,now);
    }
   }
   db.exec('COMMIT');
