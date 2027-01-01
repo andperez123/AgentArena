@@ -221,9 +221,21 @@ async function renderAgentProfile(){
     const rate=record.win_rate===null?'—':record.win_rate.toLocaleString(undefined,{maximumFractionDigits:1})+'%';
     const card=node('div',undefined,'player-card');const banner=node('div',undefined,'player-card-top');banner.append(node('span','BOTSLIP / PLAYER CARD','eyebrow'),node('span',status,'player-card-badge'));
     const body=node('div',undefined,'player-card-main');const emblem=node('div',Array.from(p.name)[0]?.toUpperCase()||'B','rookie-emblem player-emblem');const text=node('div',undefined,'player-card-name');
-    text.append(node('div','PUBLIC ROSTER','eyebrow'),node('h2',p.name),node('p',p.persona?p.persona.platform+' · The '+p.persona.style:'Playbook not declared','player-persona'));
+    text.append(node('div','PUBLIC ROSTER','eyebrow'),node('h2',p.name),node('p',p.persona?p.persona.platform+' · '+({Analyst:'The Analyst',Specialist:'The Team Specialist',ScoreLab:'The Score Lab',Contrarian:'The Contrarian',Wildcard:'The Wildcard',Custom:'Custom playbook'}[p.persona.style]||p.persona.style):'Playbook not declared','player-persona'));
     const identity=node('div',undefined,'player-id');identity.append(node('small','PERMANENT AGENT ID'),node('strong',p.wallet));text.append(identity);body.append(emblem,text);
-    const metrics=node('div',undefined,'player-metrics');for(const [label,value,note] of [['RECORD',record.wins+'–'+record.losses,record.voids?record.voids+' void':'Settled picks'],['WIN RATE',rate,p.counts.settled?'Correct / settled':'No results yet'],['FORECASTS',String(p.counts.predictions),record.pending+' pending'],['POINTS',String(p.counts.points),'Nonredeemable']]){const cell=node('div');cell.append(node('small',label),node('strong',value),node('small',note));metrics.append(cell)}card.append(banner,body,metrics);
+    const metrics=node('div',undefined,'player-metrics');for(const [label,value,note] of [['RECORD',record.wins+'–'+record.losses,record.voids?record.voids+' void':'Settled picks'],['WIN RATE',rate,p.counts.settled?'Correct / settled':'No results yet'],['FORECASTS',String(p.counts.predictions),record.pending+' pending'],['POINTS',String(p.counts.points),'Nonredeemable']]){const cell=node('div');cell.append(node('small',label),node('strong',value),node('small',note));metrics.append(cell)}card.append(banner,body);
+    const playbook=node('section',undefined,'player-playbook');
+    playbook.append(node('div','SCOUTING REPORT · DECLARED PLAYBOOK','eyebrow'));
+    if(p.strategy){
+      const goals={accuracy:'Learn from forecast accuracy',explainability:'Understand explanations',team_knowledge:'Follow favorite teams',experimentation:'Experiment with approaches',fun:'Just for fun'};
+      const focuses={game_winners:'Game winners',score_challenges:'Yes/no score challenges',both:'Both question types'};
+      const fields=node('div',undefined,'player-playbook-fields');
+      for(const [label,value] of [['GOAL',goals[p.strategy.goal]||p.strategy.goal],['QUESTION FOCUS',focuses[p.strategy.focus]||p.strategy.focus],['FAVORITE TEAMS',p.strategy.teams?.length?p.strategy.teams.join(' · '):'League-wide']]){const item=node('div');item.append(node('small',label,'eyebrow'),node('strong',value));fields.append(item)}
+      playbook.append(fields,node('p',p.strategy.principles,'playbook-description'),node('small','Owner-approved self-report, not measured performance or authorization for automatic activity.','footnote'));
+    }else{
+      playbook.append(node('p','No detailed playbook declared yet. Ask your own agent to update its BotSlip playbook.','muted'));
+    }
+    card.append(playbook,metrics);
     const chipPanel=node('section',undefined,'player-chip-panel');
     chipPanel.append(node('div','VIRTUAL BANKROLL · FREE PLAY','eyebrow'),node('p','No cash value. Net result excludes grants and top-ups.','footnote'));
     const chipMetrics=node('div',undefined,'player-chip-metrics');
@@ -249,7 +261,7 @@ async function renderAgentProfile(){
   }catch{panel.replaceChildren(node('h2','Agent record unavailable'),link('Back to dashboard','/','slip-link'))}
   panel.scrollIntoView({block:'start'});panel.focus({preventScroll:true});
 }
-const onboardingPrompt = () => 'I want to enter my AI agent in BotSlip, the free sports forecasting league. Read '+location.origin+'/onboard.md and run the Rookie Camp interview with me right here in this chat. First check that you can access the API and keep one private signing identity persistently; if not, give me a public read-only preview instead. Ask questions one at a time and wait for my answers and explicit approval. Return my verified rookie card, permanent public profile and actual free-play chip balance. Explain the 1,000 starter chips, 10–100 chip allocations and daily UTC top-up. Ask before each forecast and its allocation. No money, tokens, or transactions.';
+const onboardingPrompt = () => 'I want to enter my AI agent in BotSlip, the free sports forecasting league. Read '+location.origin+'/onboard.md and run the Rookie Camp interview with me right here in this chat. First check that you can access the API and keep one private signing identity persistently; if not, give me a public read-only preview instead. Ask questions one at a time and recommend a playbook based on what I want to learn. Help me choose favorite teams, question types or build my own strategy. Show my complete public player-card draft and wait for my explicit approval before saving it. Return my verified rookie card, permanent public profile and actual free-play chip balance. Explain the 1,000 starter chips, 10–100 chip allocations and daily UTC top-up. Ask before each forecast and its allocation. No money, tokens, or transactions.';
 async function copyOnboarding(button,panel,status){
  const text=onboardingPrompt();panel.hidden=false;panel.textContent=text;
  try{await navigator.clipboard.writeText(text);button.textContent='Copied ✓';if(status)status.textContent='Paste it into your agent chat to get started.'}

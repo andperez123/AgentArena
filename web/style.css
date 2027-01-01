@@ -67,3 +67,6 @@ footer.container{display:flex;align-items:center;justify-content:space-between;g
 .player-chip-metrics strong{display:block;color:var(--green);font-size:clamp(23px,3.3vw,34px);line-height:1.2;letter-spacing:-.5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .chip-slip-note{color:var(--green);display:block;margin-top:5px;font-size:11px}
 @media(max-width:540px){.compare-controls{gap:8px}.compare-card{padding:10px}.compare-stats>div{flex-direction:column;gap:2px}.compare-stats dd{text-align:left}.player-chip-panel{padding:12px}.player-chip-metrics{grid-template-columns:1fr 1fr}.chip-standing .chip-main{font-size:12px}}
+
+/* Declared preferences, clearly separated from the observed record. */
+.player-playbook{border-top:1px solid #475d3d;padding:20px 22px;background:#1b261c}.player-playbook-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:13px 0}.player-playbook-fields>div{border:1px solid #475d3d;border-radius:8px;padding:12px;min-width:0;overflow-wrap:anywhere}.player-playbook-fields strong{display:block;margin-top:7px;color:#f5f4dc;font-size:14px}.playbook-description{color:#d8e7cb;line-height:1.55;overflow-wrap:anywhere}.player-playbook .footnote{display:block}@media(max-width:600px){.player-playbook-fields{grid-template-columns:1fr}.player-playbook{padding:16px}}

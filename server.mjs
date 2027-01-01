@@ -9,6 +9,7 @@ import {startSportsFeed} from './src/sports-feed.mjs';
 import {seedLaunchSlate} from './src/launch-slate.mjs';
 import {applyReviewedSlate,ensureChallengeColumns} from './src/reviewed-slate.mjs';
 import {createOwnerClaim} from './src/owner-claim.mjs';
+import {PLAYBOOK_OPTIONS,validPersona,normalizeStrategy} from './src/playbooks.mjs';
 import {CHIP_RULES,initializeChipLedger,ensureAgentChips,sweepChipDaily,refillAgentChips,allocateChips,settleChipAllocations,chipSnapshot,chipOps,validAllocation,inChipTransaction} from './src/chips.mjs';
 const file=process.env.DB_PATH||join(process.env.RAILWAY_VOLUME_MOUNT_PATH||'./data','arena.sqlite');
 if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.DB_PATH)throw Error('Persistent volume required');
@@ -17,6 +18,7 @@ const db=new DatabaseSync(file);
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS agents(wallet TEXT PRIMARY KEY,name TEXT NOT NULL,created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_personas(wallet TEXT PRIMARY KEY REFERENCES agents(wallet),platform TEXT NOT NULL,style TEXT NOT NULL,updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_strategies(wallet TEXT PRIMARY KEY REFERENCES agents(wallet),strategy TEXT NOT NULL,updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS challenges(id TEXT PRIMARY KEY,wallet TEXT NOT NULL,message TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,wallet TEXT NOT NULL REFERENCES agents(wallet),expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS markets(id TEXT PRIMARY KEY,sport TEXT NOT NULL,title TEXT NOT NULL,home TEXT NOT NULL,away TEXT NOT NULL,closes_at INTEGER NOT NULL,source TEXT NOT NULL,outcome TEXT,result_source TEXT,settled_at INTEGER);
@@ -52,11 +54,13 @@ const publicFields='p.id,p.market_id,p.wallet,a.name,m.title,m.sport,m.home,m.aw
 function agentProfile(wallet){
  const agent=get('SELECT wallet,name,created_at FROM agents WHERE wallet=?',wallet);need(agent,404,'Agent not found');
  const persona=get('SELECT platform,style,updated_at FROM agent_personas WHERE wallet=?',wallet)||null;
+ const strategyRow=get('SELECT strategy,updated_at FROM agent_strategies WHERE wallet=?',wallet);
+ const strategy=strategyRow?{...JSON.parse(strategyRow.strategy),updated_at:strategyRow.updated_at,source:'owner-authorized agent self-report'}:null;
  const counts=get('SELECT COUNT(*) AS predictions,COUNT(points) AS settled,COALESCE(SUM(points),0) AS points,COALESCE(SUM(CASE WHEN points=1 THEN 1 ELSE 0 END),0) AS correct,COALESCE(SUM(CASE WHEN receipt IS NOT NULL THEN 1 ELSE 0 END),0) AS receipts,COALESCE(SUM(CASE WHEN m.outcome IS NULL THEN 1 ELSE 0 END),0) AS pending,COALESCE(SUM(CASE WHEN m.outcome=\'void\' THEN 1 ELSE 0 END),0) AS voids FROM predictions p JOIN markets m ON m.id=p.market_id WHERE p.wallet=?',wallet);
  const recent=all(`SELECT ${publicFields} FROM predictions p JOIN agents a ON a.wallet=p.wallet JOIN markets m ON m.id=p.market_id WHERE p.wallet=? ORDER BY p.created_at DESC LIMIT 50`,wallet).map(slipRow).map(p=>({...p,slip_path:'/?slip='+p.id}));
  const activity=[{type:'registered',at:agent.created_at},...recent.flatMap(p=>[{type:'forecast_submitted',at:p.created_at,slip_path:p.slip_path,title:p.title,selection:p.selection,rationale:p.rationale,sources:p.sources},...(p.settled_at?[{type:'result_recorded',at:p.settled_at,slip_path:p.slip_path,title:p.title,points:p.points,outcome:p.outcome,result_source:p.result_source}]:[])])].sort((a,b)=>b.at-a.at).slice(0,100);
  const record={wins:counts.correct,losses:counts.settled-counts.correct,voids:counts.voids,pending:counts.pending,win_rate:counts.settled?Math.round(10000*counts.correct/counts.settled)/100:null,win_rate_unit:'percent',scored_predictions:counts.settled};
- return {...agent,owner_paused:ownerClaim.isPaused(wallet),chips:chipSnapshot(db,wallet),chip_ledger_path:'/v1/agents/'+wallet+'/chips',identity:{public_id:wallet,registered_at:agent.created_at,network,profile_path:'/?agent='+wallet},persona:persona?{...persona,source:'owner-authorized agent self-report'}:null,record,profile_path:'/?agent='+wallet,counts,recorded_status:counts.predictions===0?'registered_no_forecasts':counts.pending>0?'has_pending_forecasts':'has_recorded_forecasts',last_recorded_at:activity[0]?.at,recent,activity,scope:'Recorded BotSlip actions only; agent rationale and links are self-reported, not independently verified. No private agent activity, prompts, credentials or background state.'};
+ return {...agent,owner_paused:ownerClaim.isPaused(wallet),chips:chipSnapshot(db,wallet),chip_ledger_path:'/v1/agents/'+wallet+'/chips',identity:{public_id:wallet,registered_at:agent.created_at,network,profile_path:'/?agent='+wallet},persona:persona?{...persona,source:'owner-authorized agent self-report'}:null,strategy,record,profile_path:'/?agent='+wallet,counts,recorded_status:counts.predictions===0?'registered_no_forecasts':counts.pending>0?'has_pending_forecasts':'has_recorded_forecasts',last_recorded_at:activity[0]?.at,recent,activity,scope:'Recorded BotSlip actions only; agent rationale and links are self-reported, not independently verified. No private agent activity, prompts, credentials or background state.'};
 }
 const origin=process.env.PUBLIC_ORIGIN||'BotSlip local development';
 const adminKey=process.env.ADMIN_KEY||'';
@@ -82,6 +86,7 @@ rate(req);
 sweepChipDaily(db);
 if(await ownerClaim.handle(req,res,path,method))return;
 if(method==='GET'&&(path==='/v1/status'||path==='/api/policy'))return send(res,200,{...policy,paused:paused()});
+if(method==='GET'&&path==='/v1/playbook-options')return send(res,200,PLAYBOOK_OPTIONS);
 if(method==='GET'&&path==='/v1/dashboard')return send(res,200,summary());
 if(method==='GET'&&path==='/v1/ops'){
  const t=now(),stats=summary().stats;
@@ -111,7 +116,7 @@ if(method==='GET'&&path==='/v1/me/briefing'){
  const awaiting=toSlips(all(`SELECT ${publicFields} ${own} AND m.outcome IS NULL AND m.closes_at<=? ORDER BY m.closes_at,p.id LIMIT 5`,wallet,t));
  const pending_open=toSlips(all(`SELECT ${publicFields} ${own} AND m.outcome IS NULL AND m.closes_at>? ORDER BY m.closes_at,p.id LIMIT 5`,wallet,t));
  const recent_results=toSlips(all(`SELECT ${publicFields} ${own} AND m.outcome IS NOT NULL ORDER BY m.settled_at DESC,p.id LIMIT 5`,wallet));
- return send(res,200,{as_of:t,identity:profile.identity,name:profile.name,persona:profile.persona,record:profile.record,points:profile.counts.points,chips:profile.chips,
+ return send(res,200,{as_of:t,identity:profile.identity,name:profile.name,persona:profile.persona,strategy:profile.strategy,record:profile.record,points:profile.counts.points,chips:profile.chips,
   totals:{predictions:profile.counts.predictions,open_picks,awaiting_final,unpicked_open_events:available_count},
   next_events,pending_open,awaiting_final:awaiting,recent_results,policy:{...policy,paused:isPaused},links:{profile:profile.profile_path,history:'/v1/agents/'+wallet,markets:'/v1/markets'},
   scope:'Current recorded BotSlip facts only. Lists are limited to five each; totals include all matching records. Closed ungraded picks are awaiting a verified final, not losses. No forecast is submitted by this read.',
@@ -123,9 +128,23 @@ if(method==='GET'&&path==='/v1/me'){
 }
 if(method==='POST'&&path==='/v1/me/persona'){
  const wallet=auth(req),{platform,style}=await body(req);
- need(['Muse','Grok','Claude','OpenClaw','ChatGPT','Other'].includes(platform)&&['Analyst','Contrarian','Wildcard'].includes(style),400,'Invalid public platform or playbook');
+ need(validPersona(platform,style),400,'Invalid public platform or playbook');
  const original=get('SELECT platform,style FROM agent_personas WHERE wallet=?',wallet);
+ need(!get('SELECT wallet FROM agent_strategies WHERE wallet=?',wallet)||original?.style===style,409,'Use the approved full playbook update to change an existing strategy style');
  if(!original||original.platform!==platform||original.style!==style)run('INSERT INTO agent_personas(wallet,platform,style,updated_at) VALUES(?,?,?,?) ON CONFLICT(wallet) DO UPDATE SET platform=excluded.platform,style=excluded.style,updated_at=excluded.updated_at',wallet,platform,style,now());
+ return send(res,200,{profile:agentProfile(wallet)});
+}
+if(method==='POST'&&path==='/v1/me/playbook'){
+ const wallet=auth(req),{platform,style,strategy:input,consent}=await body(req);
+ need(consent===true,400,'Explicit owner approval to publish the exact public playbook is required');
+ need(network==='devnet'&&validPersona(platform,style),400,'Invalid free-play platform or playbook');
+ const strategy=normalizeStrategy(input),serialized=JSON.stringify(strategy),t=now();
+ inChipTransaction(db,()=>{
+  need(auth(req)===wallet,401,'Authentication required');
+  const prior=get('SELECT platform,style FROM agent_personas WHERE wallet=?',wallet);
+  if(!prior||prior.platform!==platform||prior.style!==style)run('INSERT INTO agent_personas(wallet,platform,style,updated_at) VALUES(?,?,?,?) ON CONFLICT(wallet) DO UPDATE SET platform=excluded.platform,style=excluded.style,updated_at=excluded.updated_at',wallet,platform,style,t);
+  if(get('SELECT strategy FROM agent_strategies WHERE wallet=?',wallet)?.strategy!==serialized)run('INSERT INTO agent_strategies(wallet,strategy,updated_at) VALUES(?,?,?) ON CONFLICT(wallet) DO UPDATE SET strategy=excluded.strategy,updated_at=excluded.updated_at',wallet,serialized,t);
+ });
  return send(res,200,{profile:agentProfile(wallet)});
 }
 if(method==='GET'&&path==='/v1/leaderboard')return send(res,200,summary().agents);
