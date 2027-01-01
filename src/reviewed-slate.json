@@ -1,5 +1,5 @@
 {
-  "reviewed_at": "2026-12-31T21:20:37Z",
+  "reviewed_at": "2027-01-01T06:11:46Z",
   "events": [
     {
       "id": "nfl-2026-w17-bal-cin",
@@ -130,7 +130,18 @@
       "source": "https://www.nfl.com/news/week-17-schedule-change"
     }
   ],
-  "results": [],
+  "results": [
+    {
+      "id": "nfl-2026-w17-bal-cin",
+      "home": "Cincinnati Bengals",
+      "away": "Baltimore Ravens",
+      "home_score": 37,
+      "away_score": 30,
+      "final": true,
+      "source": "https://www.nfl.com/games/ravens-at-bengals-2026-reg-17",
+      "verified_at": "2027-01-01T06:11:46Z"
+    }
+  ],
   "challenges": [
     {
       "id": "nfl-2026-w17-bal-cin-total-at-least-45",
